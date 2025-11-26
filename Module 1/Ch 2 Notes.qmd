@@ -1,0 +1,1104 @@
+---
+title: "Ch 2 Notes: Data Visualization (with ggplot2)"
+format: pdf
+editor: visual
+---
+
+# VIDEO: Overview, PreReqs
+
+## About this file
+
+-   Quarto MarkDown (.qmd)
+-   outline
+-   source vs visual
+-   source pane vs. console
+-   brooms
+
+## Overview of chapter:
+
+-   First Steps
+
+-   ggplot2 overview
+
+-   Visualizing distributions
+
+    -   1 categorical variable
+    -   1 numerical variable
+
+-   Visualizing relationships
+
+    -   1 quantitative + 1 categorical
+    -   2 categorical
+    -   2 quantitative
+    -   3+ variables
+
+-   Facets
+
+-   Saving your plots
+
+-   Common Problems
+
+R4DS2 Ch. 2 on [Data Visualization](https://r4ds.hadley.nz/data-visualize)
+
+## Prerequisites
+
+`ggplot2` is part of the `tidyverse`, a collection of R packages
+
+You only need to install a package once, but you need to load it every time you start a new session.
+
+```{r}
+# install.packages("tidyverse")
+library(tidyverse)
+```
+
+## Long term vision
+
+Find a data set and work on a side project
+
+Build your portfolio
+
+------------------------------------------------------------------------
+
+# VIDEO: Penguins
+
+## Data to Explore: Penguins
+
+`palmerpenguins` package: penguins data set containing body measurements for penguins on three islands in the Palmer Archipelago
+
+For more info on this package, [see](https://allisonhorst.github.io/palmerpenguins/)
+
+`ggthemes` package: offers a colorblind safe color palette.
+
+For more themes, like the WSJ or 538 themes, see [here](https://yutannihilation.github.io/allYourFigureAreBelongToUs/ggthemes/)
+
+```{r}
+# install.packages("palmerpenguins")
+library(palmerpenguins)
+
+# install.packages("ggthemes")
+library(ggthemes)
+```
+
+## Questions about the Penguins Data
+
+R4DS2 [2.2](https://r4ds.hadley.nz/data-visualize#first-steps)
+
+-   Do penguins with longer flippers weigh more or less than penguins with shorter flippers?
+
+-   What does the relationship between flipper length and body mass look like? Is it positive? Negative? Linear? Nonlinear?
+
+-   Does the relationship vary by the species of the penguin?
+
+-   How about by the island where the penguin lives?
+
+Visualizations can help answer these questions.
+
+## Terminology
+
+A **variable** is a quantity, quality, or property that you can measure.
+
+A **value** is the state of a variable when you measure it. The value of a variable may change from measurement to measurement.
+
+An **observation** is a set of measurements made under similar conditions (you usually make all of the measurements in an observation at the same time and on the same object).
+
+An observation (aka, row) will contain several values, each associated with a different variable.
+
+**Tabular data** is a set of values, each associated with a variable and an observation.
+
+Tabular data is **tidy** if
+
+1.  each value is placed in its own "cell"
+
+2.  each variable in its own column
+
+3.  each observation in its own row.
+
+More on tidy data on [R4DS Ch. 6](https://r4ds.hadley.nz/data-tidy)
+
+## Terms with this data
+
+Variable: an attribute of a penguin
+
+Observation: all the attributes of a single penguin
+
+Individuals: the penguins
+
+```{r}
+penguins
+
+# tibble
+# rows x columns
+```
+
+## See all variables: glimpse()
+
+```{r}
+glimpse(penguins)
+```
+
+Among the variables in penguins are:
+
+`species`: a penguin's species (Adelie, Chinstrap, or Gentoo).
+
+`flipper_length_mm`: length of a penguin's flipper, in millimeters.
+
+`body_mass_g`: body mass of a penguin, in grams.
+
+## See first 3 rows: head()
+
+```{r}
+head(penguins, 3)
+```
+
+## Open help page:
+
+```{r}
+?penguins
+```
+
+------------------------------------------------------------------------
+
+# VIDEO: Creating a ggplot layer-by-layer
+
+Layer-by-layer grammar of graphs (gg)
+
+Consistent thinking across various types of graphs
+
+## 1. An empty canvas with our data at hand
+
+```{r}
+ggplot(data = penguins)
+```
+
+## 2. Map our variables to visual properties (aesthetics)
+
+```{r}
+ggplot(
+  data = penguins,
+  mapping = aes(
+    x = flipper_length_mm,
+    y = body_mass_g
+  )
+)
+```
+
+## 3. Add geom to represent the data (penguins)
+
+```{r}
+ggplot(
+  data = penguins,
+  mapping = aes(
+    x = flipper_length_mm,
+    y = body_mass_g
+  )
+) +
+  geom_point()
+```
+
+ggplot2 subscribes to the philosophy that missing values should never silently go missing.
+
+Missing values are a very common issue!
+
+Scatterplots are useful for displaying the relationship between two numerical variables, be skeptical...are there other variables that may explain or change nature of this apparent relationship?
+
+Also, just because two variables are associated, doesn't mean one is the cause of the other, aka, "correlation is not causation"
+
+```{r}
+ggplot(
+  data = penguins,
+  mapping = aes(
+    x = flipper_length_mm,
+    y = body_mass_g,
+    color = species
+  )
+) +
+  geom_point()
+```
+
+Notice we updated the aesthetic (aes), not the geom
+
+When a categorical variable is mapped to an aesthetic, ggplot2 will automatically assign a unique value of the aesthetic (here a unique color) to each unique level of the variable (each of the three species), a process known as *scaling*.
+
+ggplot2 will also add a *legend* that explains which values correspond to which levels.
+
+### Global Color
+
+```{r}
+ggplot(
+  data = penguins,
+  mapping = aes(
+    x = flipper_length_mm,
+    y = body_mass_g,
+    color = species # color here
+  )
+) +
+  geom_point() +
+  geom_smooth(method = "lm")
+```
+
+When aesthetic mappings are defined in ggplot(), at the *global level*, they're passed down to each of the subsequent geom layers of the plot.
+
+However, each geom function in ggplot2 can also take a mapping argument, which allows for aesthetic mappings at the *local level* that are added to those inherited from the global level.
+
+### Local Color
+
+```{r}
+ggplot(
+  data = penguins,
+  mapping = aes(
+    x = flipper_length_mm,
+    y = body_mass_g
+  )
+) +
+  geom_point(mapping = aes(color = species)) + # color here
+  geom_smooth(method = "lm")
+```
+
+### Using Shapes
+
+```{r}
+ggplot(
+  data = penguins,
+  mapping = aes(
+    x = flipper_length_mm,
+    y = body_mass_g
+  )
+) +
+  geom_point(mapping = aes(
+    color = species,
+    shape = species
+  )) +
+  geom_smooth(method = "lm")
+
+# Note the legend updates with shapes
+```
+
+### Colorblind option
+
+```{r}
+ggplot(
+  data = penguins,
+  mapping = aes(
+    x = flipper_length_mm,
+    y = body_mass_g
+  )
+) +
+  geom_point(aes(
+    color = species,
+    shape = species
+  )) +
+  geom_smooth(method = "lm") +
+  labs(
+    title = "Body mass and flipper length",
+    subtitle = "Dimensions for Adelie, Chinstrap, and Gentoo Penguins",
+    x = "Flipper length (mm)",
+    y = "Body mass (g)",
+    color = "Species",
+    shape = "Species"
+  ) +
+  scale_color_colorblind()
+```
+
+------------------------------------------------------------------------
+
+# VIDEO: Exercises (2.2.5)
+
+From [R4DS2](https://r4ds.hadley.nz/data-visualize#exercises)
+
+## 1. How many rows are in penguins? How many columns?
+
+```{r}
+glimpse(penguins)
+nrow(penguins)
+ncol(penguins)
+dim(penguins)
+```
+
+## 2. What does the `bill_depth_mm` variable in the penguins data frame describe? Read the help for `?penguins` to find out.
+
+```{r}
+?penguins
+```
+
+## 3. Make a scatterplot of bill_depth_mm vs. bill_length_mm. That is, make a scatterplot with bill_depth_mm on the y-axis and bill_length_mm on the x-axis. Describe the relationship between these two variables.
+
+```{r}
+ggplot(
+  data = penguins,
+  mapping = aes(
+    x = bill_length_mm,
+    y = bill_depth_mm
+  )
+) +
+  geom_point() +geom_smooth(method = lm, se=FALSE)
+```
+
+## 4. What happens if you make a scatterplot of species vs. bill_depth_mm? What might be a better choice of geom?
+
+```{r}
+ggplot(data=penguins, aes(x=bill_depth_mm, fill=species))+
+  geom_boxplot()
+```
+
+## 5. Why does the following give an error and how would you fix it?
+
+```{r}
+ggplot(data = penguins, aes(x=bill_depth_mm, y=body_mass_g)) +
+  geom_point()
+```
+
+## 6. What does the `na.rm` argument do in geom_point()? What is the default value of the argument? Create a scatterplot where you successfully use this argument set to `TRUE`.
+
+```{r}
+ggplot(data = penguins, mapping = aes(x = bill_depth_mm, y=body_mass_g))+
+  geom_point(na.rm=TRUE)
+```
+
+## 7. Add the following caption to the plot you made in the previous exercise: "Data come from the palmerpenguins package." Hint: Take a look at the documentation for labs().
+
+```{r}
+
+ggplot(data = penguins, mapping = aes(x = bill_depth_mm, y=body_mass_g))+
+  geom_point(na.rm=TRUE)+
+  labs(caption = "Data...")
+
+```
+
+## 8. Recreate the visualization shown in the textbook [here](https://r4ds.hadley.nz/data-visualize#exercises). What aesthetic should bill_depth_mm be mapped to? And should it be mapped at the global level or at the geom level?
+
+```{r}
+ggplot(data = penguins, mapping = aes(x = bill_depth_mm, y=body_mass_g))+
+  geom_point(aes(colour = bill_depth_mm),na.rm=TRUE)+
+  geom_smooth(na.rm = TRUE)
+```
+
+## 9. Run this code in your head and predict what the output will look like. Then, run the code in R and check your predictions.
+
+```{r}
+ggplot(data=penguins, mapping = aes(x=flipper_length_mm, y=body_mass_g, color=island))+
+  geom_point()+
+  geom_smooth(se=FALSE)
+
+```
+
+## 10. Will these two graphs look different? Why/why not?
+
+```{r}
+ggplot(
+  data = penguins,
+  mapping = aes(
+    x = flipper_length_mm,
+    y = body_mass_g
+  )
+) +
+  geom_point() +
+  geom_smooth()
+
+ggplot() +
+  geom_point(
+    data = penguins,
+    mapping = aes(
+      x = flipper_length_mm,
+      y = body_mass_g
+    )
+  ) +
+  geom_smooth(
+    data = penguins,
+    mapping = aes(
+      x = flipper_length_mm,
+      y = body_mass_g
+    )
+  )
+```
+
+------------------------------------------------------------------------
+
+# VIDEO: Concise ggplot2
+
+From [R4DS 2.3](https://r4ds.hadley.nz/data-visualize#sec-ggplot2-calls)
+
+Let's make our code more concise.
+
+## Listing all the arguments when you're learning ggplot2
+
+```{r}
+ggplot(penguins,aes(
+    x = flipper_length_mm,
+    y = body_mass_g
+  )
+) +
+  geom_point()
+```
+
+No more `data` or `mappings`
+
+-   saves typing time
+
+-   less text makes it easier to read
+
+-   less text makes it easier to see what's different
+
+## More Concise
+
+```{r}
+ggplot(penguins, aes(x = flipper_length_mm, y = body_mass_g)) +
+  geom_point()
+```
+
+\*Note: we expect this concise in coding assignments
+
+## Using the Pipe
+
+In future videos, we'll learn about the pipe `|>`, which allows us to do this:
+
+```{r}
+penguins |>
+  ggplot(aes(x = flipper_length_mm, y = body_mass_g)) +
+  geom_point()
+```
+
+------------------------------------------------------------------------
+
+# VIDEO: Visualizing Distributions of One Categorical Variable
+
+## Categorical variable
+
+-   variable takes names, labels, categories
+
+-   may be unordered ("nominal") or ordered ("ordinal")
+
+-   doesn't make sense to sum or average the data
+
+-   We use counts or percentages to summarize
+
+-   Bar charts or pie charts
+
+## Bar charts
+
+```{r}
+### Vertical
+ggplot(penguins, aes(x = species)) +
+  geom_bar()
+
+### Horizontal
+ggplot(penguins, aes(y = species)) +
+  geom_bar()
+```
+
+In bar plots of categorical variables with non-ordered levels, it's often preferable to reorder the bars based on their frequencies.
+
+Doing so requires transforming the variable to a factor (how R handles categorical data) and then reordering the levels of that factor.
+
+### Ordering levels
+
+```{r}
+ggplot(penguins, aes(x = fct_infreq(species))) +
+  geom_bar()
+```
+
+### Fixing the axis label
+
+```{r}
+ggplot(penguins, aes(x = fct_infreq(species))) +
+  geom_bar() +
+  labs(x = "Species")
+```
+
+------------------------------------------------------------------------
+
+# VIDEO: Visualizing distributions of a numerical variable
+
+## Numerical variable
+
+-   quantitative variable
+
+-   discrete or continuous
+
+-   numbers with units
+
+-   can add them, average them, etc.
+
+-   all numbers are not automatically "numerical", like social security numbers or ZIP codes or phone numbers
+
+-   Dotplot, stemplot, histogram, density curve, boxplot, violin plot
+
+## Histogram
+
+```{r}
+ggplot(penguins, aes(x = body_mass_g)) +
+  geom_histogram(binwidth = 200)
+```
+
+```{r}
+### too narrow
+ggplot(penguins, aes(x = body_mass_g)) +
+  geom_histogram(binwidth = 20)
+
+### too wide
+ggplot(penguins, aes(x = body_mass_g)) +
+  geom_histogram(binwidth = 2000)
+```
+
+## Density Plot
+
+-   drape a blanket over a histogram
+
+-   quick look at modes (peaks) and skewness
+
+```{r}
+ggplot(penguins, aes(x = body_mass_g)) +
+  geom_density()
+```
+
+Smooth curve estimating the shape of a distribution of a quantitative variable
+
+### with linewidth
+
+```{r}
+ggplot(penguins, aes(
+  x = body_mass_g,
+  color = species
+)) +
+  geom_density(linewidth = 0.75)
+```
+
+### With fill & alpha
+
+```{r}
+ggplot(penguins, aes(
+  x = body_mass_g,
+  color = species,
+  fill = species
+)) +
+  geom_density(alpha = 0.5)
+```
+
+------------------------------------------------------------------------
+
+# VIDEO: Exercises (2.4.3)
+
+From [R4DS2](https://r4ds.hadley.nz/data-visualize#exercises-1)
+
+## 1. Make a bar plot of species of penguins, where you assign species to the y aesthetic. How is this plot different?
+
+```{r}
+
+### Horizontal
+ggplot(penguins, aes(y = species)) +
+  geom_bar()
+```
+
+## 2. How are the following two plots different? Which aesthetic, color or fill, is more useful for changing the color of bars?
+
+```{r}
+ggplot(penguins, aes(x = species)) +
+  geom_bar(color = "red")
+
+ggplot(penguins, aes(x = species)) +
+  geom_bar(fill = "red")
+```
+
+## 3. What does the bins argument in geom_histogram() do?
+
+```{r}
+```
+
+## 4. Make a histogram of the carat variable in the diamonds dataset that is available when you load the tidyverse package. Experiment with different binwidths. What binwidth reveals the most interesting patterns?
+
+```{r}
+ggplot(diamonds, aes(x=carat))+ geom_histogram(binwidth = .5)
+```
+
+------------------------------------------------------------------------
+
+# VIDEO: Visualizing Relationships: One Numerical & One Categorical
+
+Language reminder:
+
+-   numerical, aka quantitative
+
+-   categorical, aka qualitative
+
+## Boxplots
+
+A **boxplot** is a type of visual shorthand for measures of position (percentiles) that describe a distribution. It is also useful for identifying potential outliers.
+
+-   the box indicates the range of the middle half of the data, from the 25th percentile to the 75th percentile. This distance is the *interquartile range* (IQR)
+
+    -   25th percentile is "the first quartile" (Q1)
+    -   75th percentile is "the third quartile" (Q3)
+    -   IQR = Q3 - Q1
+
+-   the line inside the box marks the *median* (50th percentile)
+
+-   points that fall more than 1.5 times the IQR from either edge of the box are *outliers*
+
+    -   Low outliers \< Q1 - 1.5(IQR)
+
+    -   High outliers \> Q3 + 1.5(IQR)
+
+    -   Some textbooks call these "mild" outliers, with "extreme" outliers being 3(IQRs) away.
+
+-   a line (whisker) extends from each end of the box and goes to the farthest *non-outlier* point in the distribution
+
+### geom_boxplot
+
+```{r}
+ggplot(penguins, aes(
+  x = species,
+  y = body_mass_g
+)) +
+  geom_boxplot()
+
+### Lots of information here!
+```
+
+### coord_flip
+
+```{r}
+ggplot(penguins, aes(
+  x = species,
+  y = body_mass_g
+)) +
+  geom_boxplot() +
+  # geom_jitter() +
+  coord_flip() # make horizontal
+
+# Option 2
+ggplot(penguins, aes(
+  y = species,
+  x = body_mass_g
+)) +
+  geom_boxplot() 
+```
+
+### geom_jitter()
+
+```{r}
+ggplot(penguins, aes(
+  x = species,
+  y = body_mass_g
+)) +
+  geom_boxplot() +
+  geom_jitter()
+```
+
+### options with geom_jitter()
+
+```{r}
+ggplot(penguins, aes(
+  x = species,
+  y = body_mass_g
+)) +
+  geom_boxplot() +
+  geom_jitter(
+    width = 0.15,
+    color = "blue",
+    shape = 17,
+    size = 0.75
+  )
+```
+
+## Remove outliers from the visualization
+
+Note the Chinstrap species had a high and low outlier
+
+```{r}
+ggplot(penguins, aes(
+  x = species,
+  y = body_mass_g
+)) +
+  geom_boxplot(outlier.shape = NA)
+```
+
+------------------------------------------------------------------------
+
+# VIDEO: Visualizing Two Categorical Variables
+
+## With fill
+
+```{r}
+ggplot(penguins, aes(
+  x = island,
+  fill = species
+)) +
+  geom_bar()
+```
+
+-   This is a tricky graph to make in base R, but with a grammar of graphics approach, it's similar code to other graphical displays
+
+## Making the heights out of 100%
+
+When groups are unequal sizes, it's best to use percentages to compare them.
+
+*Using Counts*
+
+-   Teacher A: 10 passed the SAT
+
+-   Teacher B: 20 passed the SAT
+
+*Using Percentages*
+
+-   Teacher A: 10 passed out of 10 (100% pass rate)
+
+-   Teacher B: 20 passed out of 50 (40% pass rate)
+
+```{r}
+ggplot(penguins, aes(
+  x = island,
+  fill = species
+)) +
+  geom_bar(position = "fill") +
+  ylab("Proportion")
+
+### Be sure to rename the y-axis label!
+```
+
+## Types of Barcharts
+
+For examples, see the [r-graph-gallery](https://r-graph-gallery.com/48-grouped-barplot-with-ggplot2).
+
+```{r}
+### Grouped
+penguins |>
+  ggplot(aes(fill = sex, x = species)) +
+  geom_bar(position = "dodge")             # dodge
+
+### Stacked
+penguins |>
+  ggplot(aes(fill = sex, x = species)) +
+  geom_bar()
+
+### Percent Stacked
+penguins |>
+  ggplot(aes(fill = sex, x = species)) +
+  geom_bar(position = "fill")              # fill
+```
+
+------------------------------------------------------------------------
+
+# VIDEO: Two Numerical Variables
+
+A *scatterplot* is probably the most commonly used plot for visualizing the relationship between two numerical variables.
+
+## Basic Scatterplot: geom_point()
+
+```{r}
+ggplot(penguins, aes(
+  x = flipper_length_mm,
+  y = body_mass_g
+)) +
+  geom_point()
+```
+
+## 3 or more variables
+
+```{r}
+ggplot(penguins, aes(
+  x = flipper_length_mm,
+  y = body_mass_g
+)) +
+  geom_point(aes(
+    color = species,
+    shape = island
+  ))
+```
+
+Beware of too many aesthetic mappings?
+
+-   Cluttered
+
+-   Hard to understand
+
+## Beware of using 3+ numerical variables
+
+```{r}
+ggplot(penguins, aes(
+  x = flipper_length_mm,
+  y = body_mass_g
+)) +
+  geom_point(aes(
+    color = species,
+    shape = bill_depth_mm
+  ))
+```
+
+"A continuous variable cannot be mapped to the shape aesthetic"
+
+-   you would need an infinite number of shapes!
+
+### How many shapes would we need for this variable?
+
+```{r}
+table(penguins$bill_depth_mm)
+```
+
+------------------------------------------------------------------------
+
+# VIDEO: Facets
+
+## Facets
+
+A particularly useful way to include an additional categorical variable is to split your plot into *facets*, subplots that each display one subset of the data.
+
+### facet_wrap: using tilde `~`
+
+```{r}
+ggplot(penguins, aes(
+  x = flipper_length_mm,
+  y = body_mass_g
+)) +
+  geom_point() +
+  facet_wrap(~sex) # don't miss the tilde here!
+```
+
+### Color and shape
+
+```{r}
+ggplot(penguins, aes(
+  x = flipper_length_mm,
+  y = body_mass_g
+)) +
+  geom_point(aes(
+    color = species,
+    shape = species
+  )) +
+  facet_wrap(~sex)
+```
+
+### na.omit()
+
+Beware of using `na.omit`
+
+-   it's much better practice to omit NAs from only the specific rows you're analyzing
+
+-   it's good to check the size of your dataframe before and after (how much data did you actually lose)
+
+-   there are other options (like imputation) that you could consider using, rather than simply throwing out all the NAs
+
+```{r}
+penguins |>
+  na.omit(sex) |>
+  ggplot(aes(
+    x = flipper_length_mm,
+    y = body_mass_g
+  )) +
+  geom_point(aes(
+    color = species,
+    shape = species
+  )) +
+  facet_wrap(~sex)
+```
+
+## facet_wrap() by island
+
+```{r}
+penguins |>
+  na.omit() |>
+  ggplot(aes(
+    x = flipper_length_mm,
+    y = body_mass_g
+  )) +
+  geom_point(aes(
+    color = species,
+    shape = species
+  )) +
+  facet_wrap(~island)
+```
+
+### Color & Shape with geom_point
+
+```{r}
+penguins |>
+  na.omit() |>
+  ggplot(aes(
+    x = flipper_length_mm,
+    y = body_mass_g
+  )) +
+  geom_point(aes(
+    color = species,
+    shape = species
+  )) +
+  geom_smooth() +
+  facet_wrap(~island)
+```
+
+### Color & shape with geom_smooth
+
+```{r}
+penguins |>
+  na.omit() |>
+  ggplot(aes(
+    x = flipper_length_mm,
+    y = body_mass_g
+  )) +
+  geom_point() +
+  geom_smooth(aes(
+    color = species,
+    shape = species
+  )) +
+  facet_wrap(~island)
+```
+
+### Color & shape with ggplot aes
+
+```{r}
+penguins |>
+  na.omit() |>
+  ggplot(aes(
+    x = flipper_length_mm,
+    y = body_mass_g,
+    color = species,
+    shape = species
+  )) +
+  geom_point() +
+  geom_smooth() +
+  facet_wrap(~island)
+```
+
+------------------------------------------------------------------------
+
+# VIDEO: Exercises (2.5.5)
+
+From [R4DS2](https://r4ds.hadley.nz/data-visualize#exercises-2)
+
+## 1. The mpg data frame that is bundled with the ggplot2 package contains 234 observations collected by the US Environmental Protection Agency on 38 car models. Which variables in mpg are categorical? Which variables are numerical? (Hint: Type ?mpg to read the documentation for the dataset.) How can you see this information when you run mpg?
+
+```{r}
+str(ggplot2::mpg)
+
+```
+
+## 2. Make a scatterplot of hwy vs. displ using the mpg data frame. Next, map a third, numerical variable to color, then size, then both color and size, then shape. How do these aesthetics behave differently for categorical vs. numerical variables?
+
+```{r}
+ggplot(mpg, aes(x=hwy, y=displ, color=year, shape=trans))+
+  geom_point()
+```
+
+## 3. In the scatterplot of hwy vs. displ, what happens if you map a third variable to linewidth?
+
+```{r}
+?geom_point
+```
+
+## 4. What happens if you map the same variable to multiple aesthetics?
+
+```{r}
+
+ggplot(mpg, aes(x=hwy, y=displ, color=hwy))+
+  geom_point()
+```
+
+## 5. Make a scatterplot of bill_depth_mm vs. bill_length_mm and color the points by species. What does adding coloring by species reveal about the relationship between these two variables? What about faceting by species?
+
+```{r}
+ggplot(penguins, aes(x=bill_depth_mm, y=bill_length_mm))+
+  geom_point()+
+  facet_wrap(~species)
+```
+
+## 6. Why does the following yield two separate legends? How would you fix it to combine the two legends?
+
+```{r}
+ggplot(
+  data = penguins,
+  mapping = aes(
+    x = bill_length_mm, y = bill_depth_mm,
+    color = species, shape = species
+  )
+) +
+  geom_point() +
+  labs(color = "Species", shape="Species")
+```
+
+## 7. Create the two following stacked bar plots. Which question can you answer with the first one? Which question can you answer with the second one?
+
+```{r}
+ggplot(penguins, aes(x = island, fill = species)) +
+  geom_bar(position = "fill")
+ggplot(penguins, aes(x = species, fill = island)) +
+  geom_bar(position = "fill")
+```
+
+------------------------------------------------------------------------
+
+# VIDEO: Saving your Plots
+
+```{r}
+ggplot(penguins, aes(x = flipper_length_mm, y = body_mass_g)) +
+  geom_point()
+
+ggsave(filename = "penguin-plot.png")
+```
+
+This saves your most recently created plot to your working directory.
+
+```{r}
+list.files()
+```
+
+To see your current working directory, use `getwd()`
+
+```{r}
+getwd()
+```
+
+To set your working directory, use `setwd()`, though it's probably better to save this quarto notebook where you want it, then the png will population in that same folder.
+
+```{r}
+
+```
+
+For more information, see [R4DS2](https://r4ds.hadley.nz/workflow-scripts#where-does-your-analysis-live)
+
+------------------------------------------------------------------------
+
+# VIDEO: Exercises 2.6
+
+## 1. Run the following lines of code. Which of the two plots is saved as mpg-plot.png? Why?
+
+```{r}
+ggplot(mpg, aes(x = class)) +
+  geom_bar()
+
+ggplot(mpg, aes(x = cty, y = hwy)) +
+  geom_point()
+
+ggsave("mpg-plot.png")
+```
+
+## 2. What do you need to change in the code above to save the plot as a PDF instead of a PNG? How could you find out what types of image files would work in ggsave()?
+
+```{r}
+ggsave("mpg-plot.pdf")
+?ggsave
+```
+
+------------------------------------------------------------------------
+
+# VIDEO: Common Problems (2.7)
+
+[R4DS2](https://r4ds.hadley.nz/data-visualize#common-problems)
+
+If you don't run into problems and errors, you're not really coding!
+
+Even experienced R users write code that doesn't work on the first try!
+
+-   R is picky, like all coding languages
+
+-   Look out for `+`. Is it in the right spot?
+
+-   Look out for closing the parenthesis `)`
+
+-   Make sure you're pairing your quotation marks `"` and using the same type of quotation marks
+
+-   If you run code and nothing happens, look at console for `+` vs. a `>` (hit escape to abort...or complete your thought)
+
+-   Use the documentation online or at `?function_name`
+
+-   Carefully read error message, the answer may be buried there!
+
+-   Copy-and-paste error message into Google search along with `ggplot2`, `R`, or additional info
+
+-   Screenshot error message (with your code) and send to the GA email address (listed in syllabus)

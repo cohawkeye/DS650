@@ -1,0 +1,536 @@
+---
+title: "4.2 Notes (Row Operations)"
+format: html
+editor: visual
+---
+
+# VIDEO: Intro to Row Operations
+
+# Reminder on taking notes
+
+-   split screen or dual monitors: this video + RStudio
+
+-   Read chapter in [R4DS(2nd)](https://r4ds.hadley.nz/) for more info!
+
+# Outline of this (long) notebook
+
+# Overview of chapter: Transform data
+
+-   ***by rows***
+    -   `filter()`
+    -   `arrange()`
+    -   `distinct()`
+-   by columns
+    -   `mutate()`
+    -   `select()`
+    -   `rename()`
+    -   `relocate()`
+-   with pipe
+-   in groups
+    -   `group_by()`
+    -   `summarise()`
+    -   `slice_` functions
+
+# Prerequisites
+
+Data: flights departing NYC in 2013
+
+```{r}
+# We installed these packages in an earlier video
+library(nycflights13)
+
+library(tidyverse)
+```
+
+------------------------------------------------------------------------
+
+# dplyr::filter()
+
+`filter()` allows you to keep rows based on the values of a column
+
+```{r}
+# flights with departure delays more than 2 hours (>120 min)
+flights |> 
+  filter(dep_delay > 120)
+```
+
+## Logical operators
+
+-   `>` greater than
+
+-   `>=` greater than or equal to
+
+-   `<` less than
+
+-   `<=` less than or equal to
+
+-   `&` or `,` as "and"
+
+-   `|` as "or"
+
+## Example of `&`
+
+```{r}
+# Flights that departed on January 1
+flights |> 
+  filter(month == 1 & day == 1)
+```
+
+## Be careful with your logic!
+
+```{r}
+# Flights that departed on January 1 or 2
+flights |> 
+  filter(day == 1 & day == 2)
+```
+
+## Example with `|`
+
+```{r}
+# Flights that departed in January or February
+flights |> 
+  filter(month == 1 | month == 2)
+```
+
+## Shortcut for "or" with `%in%`
+
+```{r}
+# A shorter way to select flights that departed in January or February
+flights |> 
+  filter(month %in% c(1, 2))
+```
+
+## Example with `!=`
+
+```{r}
+# Flights that departed in any month other than January.
+flights |> 
+  filter(month != 1) |> 
+  select(month) |> 
+  unique()
+```
+
+See R4DS2 ch. 13 for more on logical operators
+
+## Saving output
+
+```{r}
+jan1 <- flights |> 
+  filter(month == 1 & day == 1)
+
+###VIEW OUTPUT
+jan1
+```
+
+------------------------------------------------------------------------
+
+# VIDEO: Common mistakes with filter
+
+```{r}
+# What's the error?
+flights |> 
+  filter(month = 1)
+
+### Thankfully, R lets us know!
+```
+
+```{r}
+# What's the error?
+flights |> 
+  fitler(month == 1)
+
+### R tells us
+```
+
+```{r}
+# This "works", but...
+flights |> 
+  filter(month == 1 | 2) #336776
+
+flights |> filter(month %in% c(1, 2)) #51955
+
+```
+
+```{r}
+flights  |>
+  filter(month = 1) |>
+```
+
+### CodeGrade doesn't like tibbles...how to fix it (shown in video):
+
+```{r}
+flights  |>
+  filter(month == 1) 
+```
+
+## Formatting for Readability
+
+Find the flights on Christmas Day leaving JFK airport after 1pm (1300) with dep_delays that were at least 45 minutes.
+
+Result: 9 x 19 tibble
+
+```{r}
+flights |> 
+  filter(month == 12 & day == 25 & origin == "JFK" & sched_dep_time > 1300 & dep_delay >= 45)
+```
+
+------------------------------------------------------------------------
+
+# VIDEO: is.na()
+
+# is.na() and !is.na()
+
+-   Count how many missing values (NAs) there are in dataset
+
+-   Determine which rows have missing values (NAs) for particular columns
+
+-   Determine which rows do NOT have missing values (NAs) for particular columns
+
+Documentation for `is.na` [here](https://www.rdocumentation.org/packages/ursa/versions/3.9.10/topics/is.na)
+
+## Total NAs in flights
+
+```{r}
+flights |> 
+  is.na() |> 
+  sum()
+```
+
+## Rows that have NAs in dep_time
+
+```{r}
+flights |>
+  filter(is.na(dep_time))
+```
+
+## Rows that do NOT have NAs in dep_time
+
+Notice the exclamation point!
+
+```{r}
+flights |>
+  filter(!is.na(dep_time))
+
+### Check my math: 
+# Number of rows in flights: 
+# Number of NA rows in flights$dep_time: 8255
+# Number of non-NA rows: 328521
+
+# 336776 - 8255 = 328521
+```
+
+## Using Multiple is.na()
+
+```{r}
+### OK
+flights |> 
+  filter(is.na(dep_time)) |>
+  filter(is.na(tailnum))
+
+### Better
+flights |>  
+  filter(is.na(dep_time), is.na(tailnum)) 
+
+### Best?
+flights |>  
+  filter(is.na(dep_time) & is.na(tailnum)) 
+
+```
+
+## Be careful with logic!
+
+```{r}
+# All flights with NA in dep_time
+flights |>  
+  filter(is.na(dep_time)) 
+
+# All flights with NA in tailnum
+flights |>  
+  filter(is.na(tailnum)) 
+
+# All flights with NA in dep_time and also an NA in tailnum
+flights |>  
+  filter(is.na(dep_time) & is.na(tailnum)) 
+
+```
+
+```{r}
+#All flights
+flights
+
+# All flights with NA in dep_time and also an NA in tailnum
+flights |>  
+  filter(is.na(dep_time) & is.na(tailnum)) 
+
+# All flights with no NA in dep_time and also no NA in tailnum
+
+flights |>  
+  filter(!is.na(dep_time) & !is.na(tailnum)) 
+
+# 336776 - 2512 - 328521 = 5743 missing flights
+```
+
+## The 'missing' flights!
+
+```{r}
+flights |>  
+  filter(is.na(dep_time) & !is.na(tailnum)) 
+
+flights |>  
+  filter(!is.na(dep_time) & is.na(tailnum)) 
+```
+
+### Visualizing the missing data
+
+Imagine a Venn Diagram with four Regions:
+
+1.  Overlap: both NAs
+
+2.  Left side: NA in dep_time, but not in tailnum
+
+3.  Right side: NA in tailnum, but not in dep_time
+
+4.  
+
+    ## Outside **both** circles: not NA for either variable
+
+#VIDEO: arrange()
+
+# dplyr::arrange()
+
+`arrange()` changes the order of the rows based on the value of the columns.
+
+```{r}
+flights
+```
+
+## Without the pipe...
+
+```{r}
+### Without the pipe!
+### The first argument is the data frame
+arrange(flights, day, dep_time)
+```
+
+## but we prefer this approach (with the pipe)
+
+```{r}
+### With the pipe!
+flights |> 
+  arrange(day, dep_time)
+```
+
+## desc()
+
+Wrap a column name in `desc` to re-order data from BIG-to-SMALL
+
+```{r}
+### Change from tibble to data frame; show first 5 rows (then last 5)
+flights |> 
+  arrange(day, desc(dep_time)) 
+```
+
+Notice that the number of rows has not changed - we're only **arranging** the data, we're not **filtering** it.
+
+------------------------------------------------------------------------
+
+# VIDEO: distinct()
+
+# dplyr::distinct()
+
+`distinct()` finds all the unique rows in a dataset, so in a technical sense, it primarily operates on the rows.
+
+Be sure you have good reason for throwing out rows that you believe are truly duplicates rather than unique individuals that happen to have identical responses.
+
+```{r}
+# Dimensions of flights
+flights |> dim()
+```
+
+## Remove duplicate rows, if any
+
+```{r}
+### Without the pipe
+# distinct(flights)
+
+### With the pipe
+flights |> distinct()
+```
+
+Most of the time, however, you'll want the distinct combination of some variables, so you can also optionally supply column names:
+
+## Find all unique destination
+
+```{r}
+flights |> 
+  distinct(dest) |>
+  arrange(dest) #provide a column here
+
+### Another way to view
+table(flights$dest)
+```
+
+## Find all unique origin and destination pairs
+
+```{r}
+flights |> 
+  distinct(origin, dest) 
+```
+
+## .keep_all = TRUE
+
+The `.keep_all = TRUE` argument keeps the other columns, not just the distinct pairs.
+
+```{r}
+flights |> 
+  distinct(origin, dest, .keep_all = TRUE) 
+```
+
+It's not a coincidence that all of these distinct flights are on January 1: `distinct()` will find the **first occurrence** of a unique row in the dataset and *discard the rest*.
+
+## count()
+
+If you want to find the *number of occurrences* instead, use `count()` instead of `distinct()` with the `sort = TRUE` argument, which arranges them in descending order of number of occurrences.
+
+See [R4DS2 14.3](https://r4ds.hadley.nz/numbers#sec-counts) for more on `count()`.
+
+```{r}
+# Find the number of occurrences
+flights |>
+  count(origin, dest, sort = TRUE)
+
+```
+
+### is.na Review
+
+What is the most common tail number of airplanes leaving NYC airports in 2013?
+
+```{r}
+flights |> 
+  count(tailnum, sort = TRUE)
+```
+
+```{r}
+# Does this work?
+flights |> 
+  filter(tailnum == NA)
+
+# Does this work?
+flights |> 
+  filter(tailnum == "NA")
+
+# Does this work?
+flights |> 
+  filter(is.na(tailnum))
+```
+
+------------------------------------------------------------------------
+
+# VIDEO 4.2 Exercises
+
+## Citation
+
+Exercises come from [R for Data Science 2nd ed](https://r4ds.hadley.nz/data-transform#exercises)
+
+## Documentation
+
+-   For the documentation of nycflights13 package, see [here](https://cran.r-project.org/web/packages/nycflights13/nycflights13.pdf) Scroll down to the "flights" dataset.
+
+-   This [site](https://www.yourdictionary.com/articles/airline-codes) has a list of all *airline* codes.
+
+-   
+
+    ## This [site](https://www.world-airport-codes.com/) has a list of all *airport* codes.
+
+# Questions
+
+## 1. In a single pipeline for each condition, find all flights that meet the condition.
+
+For each, convert tibbles to data frames (to get ready for Code Grade assignments)
+
+### a) Had an arrival delay of two or more hours
+
+```{r}
+flights |>
+  filter (arr_delay>= 120)
+```
+
+### b) Flew to Houston (IAH or HOU)
+
+```{r}
+#flights |>
+#  filter (dest %in% c("IAH", "HOU"))
+
+flights |> 
+  filter (dest =="IAH"| dest=="HOU")
+```
+
+### c) Were operated by United, American, or Delta
+
+```{r}
+flights |> 
+  filter (carrier %in% c("UA", "AA", "DL"))
+```
+
+### d) Departed in summer (July, August, and September)
+
+```{r}
+flights |>
+  filter (month %in% c(7:9))
+```
+
+### e) Arrived more than two hours late, but didn't leave late
+
+```{r}
+flights |>
+  filter (arr_delay >120, dep_delay <= 0)
+
+flights |>
+  filter (arr_delay >120 & dep_delay <= 0)
+```
+
+### f) Were delayed by at least an hour, but made up over 30 minutes in flight
+
+```{r}
+flights |>
+  filter (dep_delay >= 60 ,arr_delay< dep_delay - 30)
+```
+
+## 2. Sort flights to find the flights with longest departure delays. Find the flights that left earliest in the morning.
+
+```{r}
+flights |>
+  filter (dep_time < 0900 |>
+           arrange(desc(dep_delay)) )
+```
+
+## 3. Sort flights to find the fastest flights. (Hint: Try including a math calculation inside of your function.)
+
+```{r}
+
+flights |>
+  arrange(desc((distance / air_time)*60)
+```
+
+## 4. Was there a flight on every day of 2013?
+
+```{r}
+flights |>
+  distinct(month, day)
+```
+
+## 5. Which flights traveled the farthest distance? Which traveled the least distance?
+
+```{r}
+flights |>
+  arrange(desc(distance))
+
+```
+
+## 6. Does it matter what order you used filter() and arrange() if you're using both? Why/why not? Think about the results and how much work the functions would have to do.
+
+```{r}
+flights |>
+  filter (origin=="EWR") |>
+  arrange((desc(distance)))
+```

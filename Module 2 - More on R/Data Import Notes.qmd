@@ -1,0 +1,335 @@
+---
+title: "Data Import Notes"
+format: pdf
+editor: visual
+---
+
+# VIDEO
+
+From [R4DS2, Ch 7](https://r4ds.hadley.nz/data-import#introduction)
+
+We'll be using the `readr` package and its `read_csv` function, which is part of the core tidyverse. The `read.csv` is a base R function.
+
+```{r}
+#install.packages("tidyverse")
+library(tidyverse)
+```
+
+# How do I get my data into R?
+
+R needs some direction! Where is the file?
+
+### Option 0: The data is built-in to R or part of a package
+
+#### Data built-in to R
+
+```{r}
+### mtcars comes with base R
+mtcars
+```
+
+#### Data in a package
+
+```{r}
+#install.packages("nycflights13")
+library(nycflights13)
+
+```
+
+```{r}
+#nycflights13::weather
+
+planes
+```
+
+# Reading data from a CSV
+
+CSV file
+
+-   comma-separated values
+
+-   first row commonly the header row, which gives column names
+
+-   following rows are entries (observations)
+
+Student ID,Full Name,favourite.food,mealPlan,AGE
+
+1,Sunil Huffmann,Strawberry yoghurt,Lunch only,4
+
+2,Barclay Lynn,French fries,Lunch only,5
+
+3,Jayendra Lyne,N/A,Breakfast and lunch,7
+
+4,Leon Rossini,Anchovies,Lunch only,
+
+5,Chidiegwu Dunkel,Pizza,Breakfast and lunch,five
+
+6,Güvenç Attila,Ice cream,Lunch only,6
+
+Download the `students.csv` from Brightspace and save it in a folder. Here are three options to read this data into R.
+
+Where does the file live? (i.e., Where did you download and save the file?)
+
+### Option 1: Set your working directory and read the file
+
+```{r}
+getwd()
+```
+
+You can to set your working directory to the location where you saved the file.
+
+It's most convenient to have a folder that all your 650 work resides in, and set your working directory to that folder.
+
+```{r}
+
+```
+
+```{r}
+### Import students data
+students <- read_csv("students.csv")
+
+```
+
+```{r}
+### View data
+students
+```
+
+Your working directory can be set "globally":
+
+1\. Go to Tools
+
+2\. Go to Global Options
+
+3\. Browse for the folder you want to set as your directory
+
+### Option 2: Use the entire path where the file is located to read the file
+
+I saved the file on my Desktop and found the information/properties of the file to figure out the path.
+
+-   Benefit: you don't need to set your working directory
+
+-   Drawback: you need the full file path
+
+```{r}
+#students <- read_csv("/Users/home/Desktop/students.csv")
+
+#students
+```
+
+### Option 3: Download from the web address
+
+In our program, we won't often take this approach.
+
+-   Benefit: you don't need to save data on your computer
+
+-   Drawback: What if the link is inactive?
+
+```{r}
+#students <- read_csv("https://pos.it/r4ds-students-csv")
+
+students
+```
+
+# VIDEO
+
+We will use many commands that you haven't learned yet (but you will!); the point here is to illustrate data structuring and cleaning.
+
+Some of these steps may be helpful on your final project; the coding assignments in the course come without the types of issues we'll see below.
+
+## Use show_col_types
+
+```{r}
+#students <- read_csv("https://pos.it/r4ds-students-csv", show_col_types = TRUE)
+
+#students <- read_csv("https://pos.it/r4ds-students-csv", show_col_types = FALSE)
+
+#students
+```
+
+## Manually update col_types
+
+`readr` will take a best guess at what the data type is in a column: integer, double, character, factor.
+
+See text for more info: [8.3.1](https://r4ds.hadley.nz/data-import#guessing-types)
+
+```{r}
+
+#students <- read_csv("https://pos.it/r4ds-students-csv", 
+                  #  col_types = c("ccccc"))
+
+
+### Be careful with the AGE data type:
+
+#students <- read_csv("https://pos.it/r4ds-students-csv", col_types = c("ccccn"))
+
+students
+```
+
+Sadly, `age` has text in it, so R infers it's a character type.
+
+## NA issues
+
+By default, `read_csv()` only recognizes empty strings (`""`) in this dataset as NAs, we want it to also recognize the character string `"N/A"`.
+
+The student with ID of 3 has a favourite.food of `N/A`
+
+```{r}
+#students <- read_csv("https://pos.it/r4ds-students-csv", 
+                    # show_col_types = FALSE, 
+                     #na = c("N/A", "")
+                     #)
+
+#students
+
+```
+
+## Dealing with non-syntactic names
+
+Spaces within column names breaks the rules for naming variables.
+
+We will use the pipe `|>` below and the `rename()` function from the `dplyr` package (within tidyverse). More on these functions later in the course.
+
+```{r}
+students <- students |> 
+              rename(
+                student_id = `Student ID`, # this isn't a quote but a tick mark `
+                full_name = `Full Name`
+              )
+
+# Note: `Student ID` is using tick marks, not quotes: 'Student ID'
+students
+```
+
+## janitor::clean_names()
+
+turns them all into snake case
+
+```{r}
+#install.packages("janitor")
+library(janitor)
+```
+
+```{r}
+students <- janitor::clean_names(students)
+
+students
+
+# Notice favourite.food became favourite_food
+# Notice AGE became age
+```
+
+## Update age column
+
+```{r}
+students <- students |>
+              dplyr::mutate(age = parse_number(if_else(age == "five", "5", age))
+              )
+
+students
+```
+
+## Change types: character to factor
+
+From `<chr>` to `<fct>`
+
+Important for the latter half of the CodeGrade assignments, especially when you have a column with numbers that represent categories.
+
+For example, suppose a survey had the following religious beliefs:
+
+-   Atheist = 0
+-   Monotheist = 1
+-   Bitheist = 2
+-   Polytheist = 3
+-   Other = 4
+-   Nonresponse = 9
+
+These numbers should be coded as `factors`, rather than left as numbers.
+
+```{r}
+students <- students |>
+              dplyr::mutate(meal_plan = factor(meal_plan))
+
+#students
+
+### This also works
+#students <- read_csv("https://pos.it/r4ds-students-csv", col_types = c("cccfn"))
+students
+```
+
+# VIDEO: Other read_csv arguments
+
+## Generate a fake dataframe
+
+```{r}
+read_csv(
+  "a,b,c
+  1,2,3
+  4,5,6",
+  show_col_types = FALSE
+)
+```
+
+## A CSV with metadata in first few rows?
+
+```{r}
+read_csv(
+  "The first line of metadata
+  The second line of metadata
+  x,y,z
+  1,2,3",
+  skip = 2,
+  show_col_types = FALSE
+)
+```
+
+## A CSV with comments?
+
+```{r}
+read_csv(
+  "# A comment I want to skip
+  x,y,z
+  1,2,3",
+  comment = "#"
+)
+```
+
+## No column names?
+
+This will generate generic column names, starting with X1, X2, etc.
+
+```{r}
+read_csv(
+  "1,2,3
+  4,5,6",
+  col_names = FALSE
+)
+```
+
+## Name the columns
+
+```{r}
+read_csv(
+  "1,2,3
+  4,5,6",
+  col_names = c("x", "y", "z")
+)
+```
+
+## Lots more could be said!
+
+[Reading data from multiple files](https://r4ds.hadley.nz/data-import#sec-readr-directory)
+
+[Writing data to a file](https://r4ds.hadley.nz/data-import#sec-writing-to-a-file)
+
+See the following chapters in [R4DS2](https://r4ds.hadley.nz/data-import#summary) on these topics:
+
+Chapter 21 from Excel and Google Sheets
+
+Chapter 22 will show you how to load data from databases
+
+Chapter 23 from parquet files
+
+Chapter 24 from JSON
+
+Chapter 25 from websites

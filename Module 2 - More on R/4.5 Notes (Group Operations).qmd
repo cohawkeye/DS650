@@ -1,0 +1,438 @@
+---
+title: "4.5 Notes (Group Operations)"
+format: html
+editor: visual
+---
+
+# VIDEO: group_by() and summarise()
+
+# Overview of chapter: Transform data
+
+-   by rows
+    -   `filter()`
+    -   `arrange()`
+    -   `distinct()`
+-   by columns
+    -   `mutate()`
+    -   `select()`
+    -   `rename()`
+    -   `relocate()`
+-   with pipe
+-   **in groups**
+    -   `group_by()`
+    -   `summarise()`
+    -   `slice_` functions
+
+R4DS2 on [groups](https://r4ds.hadley.nz/data-transform#groups)
+
+------------------------------------------------------------------------
+
+# Prerequisites
+
+Data: flights departing NYC in 2013
+
+```{r}
+
+library(nycflights13)
+
+library(tidyverse)
+airlines |>
+  filter(name %in% c("Southwest Airlines Co.", "Mesa Airlines Inc."))
+
+```
+
+------------------------------------------------------------------------
+
+# group_by()
+
+Use group_by() to divide your dataset into groups meaningful for your analysis.
+
+```{r}
+flights |> 
+  group_by(month)
+# Notice group_by doesn't change the data
+# Subsequent operations will work by month
+```
+
+# summarise()
+
+The most important grouped operation is a summary, which, if being used to calculate a single summary statistic, reduces the data frame to have a single row for each group.
+
+The `Hmisc` package (which we will use later in the course) has a `summarize()` that may cause confusion, so I recommend using the British spelling: `summarise()`, with an S.
+
+`Hmisc::summarize()`
+
+`dplyr::summarize()`
+
+```{r}
+flights |> 
+  group_by(month) |> 
+  summarise(
+    avg_delay = mean(dep_delay)
+  )
+```
+
+## NAs are missing values!
+
+```{r}
+flights |> 
+  group_by(month) |> 
+  summarise(
+    avg_delay = mean(dep_delay, 
+                 na.rm = TRUE)
+  )
+```
+
+## Multiple summary statistics
+
+`n()` returns the number of rows in a group
+
+```{r}
+flights |> 
+  group_by(month) |> 
+  summarise(
+    avg_delay = mean(dep_delay, 
+                 na.rm = TRUE), 
+    count_flights = n()
+  )
+```
+
+Means and counts can get you a surprisingly long way in data science!
+
+# group_by() multiple variables
+
+You can create groups using more than one variable.
+
+For example, we could make a group for each date.
+
+```{r}
+daily <- flights |>  
+  group_by(year, month, day)
+
+daily
+```
+
+When you summarize a tibble grouped by more than one variable, each summary peels off the last group.
+
+In hindsight, this wasn't a great way to make this function work, but it's difficult to change without breaking existing code.
+
+To make it obvious what's happening, dplyr displays a message that tells you how you can change this behavior:
+
+```{r}
+daily_flights <- daily |> 
+  summarize(n = n())
+```
+
+```{r}
+daily_flights <- daily |> 
+  summarise(
+    n = n(), 
+    .groups = "drop_last"
+  )
+
+daily_flights
+```
+
+------------------------------------------------------------------------
+
+# VIDEO: .by
+
+# .by
+
+dplyr 1.1.0 includes a new, experimental, syntax for per-operation grouping, the `.by` argument.
+
+`group_by()` isn't going away!
+
+## Group by Single Variable
+
+### by month
+
+```{r}
+# No group_by()!
+
+flights |> 
+  summarize(
+    delay = mean(dep_delay, na.rm = TRUE), 
+    n = n(),
+    .by = month 
+  )
+```
+
+### by origin
+
+```{r}
+flights |> 
+  summarize(
+    delay = mean(dep_delay, 
+                 na.rm = TRUE), 
+    n = n(),
+    .by = origin
+  )
+```
+
+## Group by Multiple Variables
+
+```{r}
+# No group_by()
+
+flights |> 
+  summarize(
+    delay = mean(dep_delay, 
+                 na.rm = TRUE), 
+    n = n(),
+    .by = c(origin, dest)
+  )
+```
+
+------------------------------------------------------------------------
+
+# VIDEO: `slice_` functions
+
+[R4DS2 textbook](https://r4ds.hadley.nz/data-transform#the-slice_-functions)
+
+More info on subsetting rows using `slice_` functions at [dplyr documentation](https://dplyr.tidyverse.org/reference/slice.html)
+
+# `slice_` functions
+
+There are five handy functions that allow you extract specific rows within each group.
+
+Some `slice_` functions have two arguments (like `_min`, `_max`), some have one argument.
+
+## 1. `slice_head(n = 1)` takes the first row from each group.
+
+```{r}
+# Group by origin, and list first three flights within each group
+flights |> 
+  group_by(origin) |> 
+  slice_head(n = 3) |>
+  relocate(origin)
+
+# Group by origin, list first three
+flights |> 
+  group_by(origin) |> 
+  head(3) |>
+  relocate(origin)
+
+# Compare to original
+flights |> relocate(origin) |> head(3)
+```
+
+## 2. `slice_tail(n = 1)` takes the last row in each group.
+
+```{r}
+# Group by origin, and list last three flights within each group
+flights |> 
+  group_by(origin) |> 
+  slice_tail(n = 3) |>
+  relocate(origin)
+
+# Different! Looking at last 9 entries
+flights |> 
+  relocate(origin) |> 
+  tail(9)
+```
+
+## 3. `slice_min(x, n = 1)` takes the row with the smallest value of column x.
+
+```{r}
+# Group by origin, and list the smallest arrival delay within each group
+flights |> 
+  group_by(origin) |> 
+  slice_min(arr_delay, n = 1) |>
+  relocate(origin, arr_delay)
+
+# Group by origin, and list first three listed flights within each group
+flights |> 
+  group_by(origin) |> 
+  slice_min(arr_delay, n = 3) |>
+  relocate(origin, arr_delay)
+```
+
+## 4.`slice_max(x, n = 1)` takes the row with the largest value of column x.
+
+```{r}
+# Find the flight with the greatest arrival delay 
+flights |>
+  group_by(dest) |> 
+  slice_max(arr_delay, n = 2) |>
+  relocate(dest, arr_delay)
+
+# Find the flights that are most delayed upon arrival at each destination
+flights |> 
+  group_by(dest) |> 
+  slice_max(arr_delay, n = 2) |>
+  relocate(dest, arr_delay) |>
+  arrange(desc(arr_delay))
+
+```
+
+##5. `slice_sample(n = 1)` takes one random row.
+
+```{r}
+# For each destination, select one random flight 
+flights |> 
+  group_by(dest) |> 
+  slice_sample(n = 1) |>
+  relocate(dest)
+```
+
+-   You can vary `n` to select more than one row
+
+```{r}
+# For each destination, select two random flights
+flights |> 
+  group_by(dest) |> 
+  slice_sample(n = 2) |>
+  relocate(dest)
+```
+
+### Using set.seed to give identical random samples
+
+```{r}
+# Set seed produces same random sample each time, for all R users
+set.seed(1)
+
+#For each destination, select two random flight 
+flights |> 
+  group_by(dest) |> 
+  slice_sample(n = 1) |>
+  relocate(dest)
+```
+
+-   You can use `prop = 0.1` instead for 10% of rows in each group
+
+```{r}
+# Set seed produces same random sample each time, for all R users
+set.seed(1)
+
+#For each destination, randomly select 1% of flights from each destination
+flights |> 
+  group_by(dest) |> 
+  slice_sample(prop = 0.01) |>
+  relocate(dest)
+```
+
+------------------------------------------------------------------------
+
+# VIDEO: 4.5 Exercises
+
+Citation:
+
+Exercises come from [R for Data Science 2nd ed](https://r4ds.hadley.nz/data-transform#exercises-2)
+
+### 1a Which carrier has the worst average delays?
+
+```{r}
+flights |>
+  group_by(carrier) |>
+  summarize(avg_dep_delay = mean(dep_delay, na.rm=TRUE)) |>
+  arrange(desc(avg_dep_delay))
+```
+
+### 1b Challenge: can you disentangle the effects of bad airports vs. bad carriers? Why/why not?
+
+```{r}
+### Hint: Think about...
+flights |> 
+  group_by(carrier, dest) |> 
+  summarise(n())
+```
+
+### 2 Find the flights that are most delayed upon departure from each destination.
+
+```{r}
+flights |>
+  group_by(dest)|>
+  arrange(dest, desc(dep_delay)) |>
+  slice_head(n=5) |>
+  relocate(dest, dep_delay)
+```
+
+### 3 How do delays vary over the course of the day. Illustrate your answer with a plot.
+
+```{r}
+flights |> 
+  group_by(hour) |>
+  summarise(avg_dep_delay = mean(dep_delay, na.rm=TRUE)) |>
+  ggplot(aes(x=hour, y=avg_dep_delay))+
+  geom_smooth()
+```
+
+### 4 What happens if you supply a negative n to slice_min() and friends?
+
+```{r}
+flights |>
+  slice_min(dep_delay, n=-5) |>
+  relocate(dep_delay)
+
+```
+
+### 5 Explain what count() does in terms of the dplyr verbs you just learned. What does the sort argument to count() do?
+
+```{r}
+flights |>
+  count(month, day, sort=TRUE)
+```
+
+### 6 Suppose we have the following tiny data frame:
+
+```{r}
+df <- tibble(
+  x = 1:5,
+  y = c("a", "b", "a", "a", "b"),
+  z = c("K", "K", "L", "L", "K")
+)
+df
+```
+
+#### a. Write down what you think the output will look like, then check if you were correct, and describe what group_by() does.
+
+```{r}
+df |>
+  group_by(y)
+```
+
+#### b. Write down what you think the output will look like, then check if you were correct, and describe what arrange() does.
+
+Also comment on how it's different from the `group_by()` in part (a)?
+
+```{r}
+df |>
+  arrange(y)
+```
+
+#### c. Write down what you think the output will look like, then check if you were correct, and describe what the pipeline does.
+
+```{r}
+df |>
+  group_by(y) |>
+  summarize(mean_x = mean(x))
+```
+
+#### d. Write down what you think the output will look like, then check if you were correct, and describe what the pipeline does. Then, comment on what the message says.
+
+```{r}
+df |>
+  group_by(y, z) |>
+  summarize(mean_x = mean(x))
+```
+
+#### e. Write down what you think the output will look like, then check if you were correct, and describe what the pipeline does. How is the output different from the one in part (d).
+
+```{r}
+df |>
+  group_by(y, z) |>
+  summarize(mean_x = mean(x), .groups = "drop")
+```
+
+#### f. Write down what you think the outputs will look like, then check if you were correct, and describe what each pipeline does. How are the outputs of the two pipelines different?
+
+```{r}
+df |>
+  group_by(y, z) |>
+  summarize(mean_x = mean(x))
+
+df |>
+  group_by(y, z) |>
+  mutate(mean_x = mean(x))
+```

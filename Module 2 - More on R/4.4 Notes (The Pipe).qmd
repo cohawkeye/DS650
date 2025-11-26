@@ -1,0 +1,306 @@
+---
+title: "4.4 Notes (The Pipe)"
+format: html
+editor: visual
+---
+
+# VIDEO: The Pipe
+
+# Overview of chapter: Transform data
+
+-   by rows
+    -   `filter()`
+    -   `arrange()`
+    -   `distinct()`
+-   by columns
+    -   `mutate()`
+    -   `select()`
+    -   `rename()`
+    -   `relocate()`
+-   **with pipe**
+-   in groups
+    -   `group_by()`
+    -   `summarise()`
+    -   `slice_` functions
+
+See [textbook](https://r4ds.hadley.nz/data-transform#sec-the-pipe)
+
+------------------------------------------------------------------------
+
+# Prerequisites
+
+Data: flights departing NYC in 2013
+
+```{r}
+library(nycflights13)
+
+library(tidyverse)
+```
+
+------------------------------------------------------------------------
+
+# The Pipe
+
+We've shown you simple examples of the pipe, but its real power arises when you start to combine multiple verbs.
+
+We've seen this a little in previous videos, but let's discuss the pipe in more detail.
+
+See [textbook](https://r4ds.hadley.nz/data-transform#sec-the-pipe) for more information.
+
+## Example: Piping with Multiple Verbs
+
+```{r}
+# Even though this pipeline has four steps, it’s easy to skim because the verbs come at the start of each line.
+flights |> 
+  filter(dest == "IAH") |> 
+  mutate(speed = distance / air_time * 60) |> 
+  select(year:day, dep_time, carrier, flight, speed) |> 
+  arrange(desc(speed))
+
+```
+
+## Example 1: No Pipe?
+
+What would happen if we didn't have the pipe? We could nest each function call inside the previous call:
+
+```{r}
+arrange(
+  select(
+    mutate(
+      filter(
+        flights, 
+        dest == "IAH"
+      ),
+      speed = distance / air_time * 60
+    ),
+    year:day, dep_time, carrier, flight, speed
+  ),
+  desc(speed)
+)
+```
+
+## Example 2: No Pipe?
+
+Another non-pipe approach is to create a new dataframe for each intermediate step. We do **not** recommend this!
+
+-   It's not readable
+
+-   It takes up storage space
+
+```{r}
+flights1 <- filter(flights, dest == "IAH")
+
+flights2 <- mutate(flights1, speed = distance / air_time * 60)
+
+flights3 <- select(flights2, year:day, dep_time, carrier, flight, speed)
+
+arrange(flights3, desc(speed))
+
+# Avoid doing this on your class assignments!
+```
+
+While both forms have their time and place, the pipe generally produces data analysis code that is easier to write and read.
+
+## Keyboard short-cut
+
+ctrl/cmd + shift + M gives `%>%`
+
+To set the pipe to be `|>` rather than `%>%`, go to
+
+-   Tools
+
+-   Global Options
+
+-   Code
+
+-   under "Editing", select "Use Native Pipe Operator"
+
+`|>` in base R
+
+`%>%` in `magrittr` package within tidyverse
+
+For more info on the differences between the two pipes, see [here](https://www.tidyverse.org/blog/2023/04/base-vs-magrittr-pipe/)
+
+------------------------------------------------------------------------
+
+# VIDEO: Style with the Pipe
+
+See [textbook section](https://r4ds.hadley.nz/workflow-style)
+
+See R4DS2 4.4 The Pipe, 5.3 Pipes, 5.4 ggplot2
+
+## 1. The pipe should have a space before it
+
+```{r}
+# Strive for 
+flights |>  
+  filter(!is.na(arr_delay), !is.na(tailnum)) |> 
+  count(dest)
+
+# Avoid
+flights|> ###
+  filter(!is.na(arr_delay), !is.na(tailnum))|> ###
+  count(dest)
+```
+
+## 2. The pipe should typically be the last thing on a line
+
+...other than the very last line!
+
+```{r}
+# Strive for 
+flights |>  
+  filter(!is.na(arr_delay), !is.na(tailnum)) |> 
+  count(dest)
+
+# Avoid
+flights|>filter(!is.na(arr_delay), !is.na(tailnum))|>count(dest)
+```
+
+## 3. If you are using dplyr verbs, put each verb on a new line
+
+```{r}
+# Strive for
+flights |>  
+  group_by(tailnum) |> 
+  summarize(
+    delay = mean(arr_delay, na.rm = TRUE),
+    n = n()
+  )
+
+# Avoid
+flights |>group_by(tailnum) |> summarize(delay = mean(arr_delay, na.rm = TRUE), n = n())
+```
+
+## 4. If function has multiple arguments, put each on new line (if it all doesn't fit on one)
+
+```{r}
+# Strive for
+flights |>  
+  group_by(tailnum) |> 
+  summarize(
+    delay = mean(arr_delay, na.rm = TRUE),
+    n = n()
+  )
+
+# Avoid
+flights |>
+  group_by(
+    tailnum
+  ) |> 
+  summarize(delay = mean(arr_delay, na.rm = TRUE), n = n()) 
+```
+
+## 5. After first step of pipeline, indent two spaces; put arguments an extra two spaces
+
+## 6. Make sure ) has its own line and matches horizontal position of function name
+
+```{r}
+# Strive for 
+flights |>  
+  group_by(tailnum) |> 
+  summarize(
+    delay = mean(arr_delay, na.rm = TRUE),
+    n = n()
+  )
+
+# Avoid
+flights|>
+  group_by(tailnum) |> 
+  summarize(
+             delay = mean(arr_delay, na.rm = TRUE), 
+             n = n()
+           )
+
+# Avoid
+flights|>
+  group_by(tailnum) |> 
+  summarize(
+  delay = mean(arr_delay, na.rm = TRUE), 
+  n = n()
+  )
+```
+
+## 7. Start with all the vertical space you need.
+
+```{r}
+# This fits compactly on one line
+df |> mutate(y = x + 1)
+
+# While this takes up 4x as many lines, it's easily extended to 
+# more variables and more steps in the future
+df |> 
+  mutate(
+    y = x + 1
+  )
+```
+
+## 8. Be wary of long pipes, more than 10-15 lines
+
+-   Cue the reader to what's happening
+
+-   Easier to check intermediate results
+
+-   Use informative names (not `df` or `a`)
+
+## 9. ggplot2 and the Pipe
+
+See [textbook](https://r4ds.hadley.nz/workflow-style#ggplot2)
+
+**Careful!** ggplot2 uses `+`, not `|>`
+
+```{r}
+flights |> 
+  group_by(month) |> 
+  summarize(
+    delay = mean(arr_delay, na.rm = TRUE)
+  ) |> 
+  ggplot(aes(x = month, y = delay)) +
+    geom_point() + 
+    geom_line()
+```
+
+If you can't fit all of the arguments to a function on to a single line, put each argument on its own line:
+
+```{r}
+flights |> 
+  group_by(dest) |> 
+  summarize(
+    distance = mean(distance),
+    speed = mean(distance / air_time, na.rm = TRUE)
+  ) |> 
+  ggplot(aes(x = distance, y = speed)) +
+  geom_smooth(
+    method = "loess",
+    span = 0.5,
+    se = FALSE, 
+    color = "white", 
+    linewidth = 4
+  ) +
+  geom_point()
+```
+
+# VIDEO: 4.4 Exercises
+
+Citation: R4DS2 [5.6 Exercises](https://r4ds.hadley.nz/workflow-style#exercises)
+
+1.  Read the following code blocks and see if you can easily tell what's going on. Restyle the following pipelines following the guidelines above.
+
+2.  Reread the code block to see if the new formatting would help the reader understand the code.
+
+## Q1.
+
+```{r}
+flights|>filter(dest=="IAH")|>group_by(year,month,day)|>summarize(n=n(),
+delay=mean(arr_delay,na.rm=TRUE))|>filter(n>10)
+
+
+```
+
+## Q2.
+
+```{r}
+flights|>filter(carrier=="UA",dest%in%c("IAH","HOU"),sched_dep_time>
+0900,sched_arr_time<2000)|>group_by(flight)|>summarize(delay=mean(
+arr_delay,na.rm=TRUE),cancelled=sum(is.na(arr_delay)),n=n())|>filter(n>10)
+```

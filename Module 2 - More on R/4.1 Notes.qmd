@@ -1,0 +1,271 @@
+---
+title: "4.1 Notebook (Introduction to Data Transformation)"
+format: html
+editor: visual
+---
+
+# VIDEO: Intro, Quarto, Overview
+
+# How to take notes
+
+-   split screen or dual monitors
+-   instructional video + RStudio
+-   Download R4DS2 pre-made files vs. follow along
+-   Read chapter in R4DS (2nd ed) for more info!
+
+# Quarto Formatting
+
+Markdown Basics:
+
+-   Outline structure with headings #, ##, ###, etc. (needs a space after)
+-   Bulleted lists with `-` or `*` (needs a space after)
+-   Code with `code`
+-   Italics with *italics*
+-   Bold with **bold**
+-   Underline with *underlined*
+-   Bold italics ***bold and italics***
+
+# Overview of chapter: Data Transformation
+
+-   by rows
+    -   `filter()`
+    -   `arrange()`
+    -   `distinct()`
+-   by columns
+    -   `mutate()`
+    -   `select()`
+    -   `rename()`
+    -   `relocate()`
+-   with pipe
+-   in groups
+    -   `group_by()`
+    -   `summarise()`
+    -   `slice_` functions
+
+------------------------------------------------------------------------
+
+# VIDEO: The nycflights13 dataset
+
+# Prerequisites
+
+Data: flights departing NYC in 2013
+
+```{r}
+# getwd()
+# setwd() 
+### We don't need to set working directory, since the data is stored in a package
+
+#install.packages('nycflights13')
+#install.packages('tidyverse')
+
+library(nycflights13)
+
+library(tidyverse)
+```
+
+Note the conflicts; dplyr will overwrite some functions in base R
+
+-   stats::filter()
+
+-   stats::lag()
+
+Tip about Googling!
+
+-   packagename::functionname() - "in R"
+
+-   search: "table function in R"
+
+-   search: "stats::filter in R"
+
+# nycflights13
+
+```{r}
+#nycflights13::flights
+
+flights
+
+?flights
+
+```
+
+Note all the datasets within [nycflights13](https://github.com/tidyverse/nycflights13)!
+
+Tibble is a special type of data frame used by tidyverse to avoid some common gotchas
+
+Most important difference: the way tibbles print
+
+If you want to see everything...
+
+## View
+
+```{r}
+view(flights)
+# scrollable & filterable
+```
+
+## Print
+
+I don't recommend print() with CodeGrade!
+
+```{r}
+print(flights, width = Inf)
+```
+
+## glimpse
+
+Transposed version of print() so we can see every column
+
+```{r}
+# dpylr::glimpse(flights)
+
+glimpse(flights)
+```
+
+------------------------------------------------------------------------
+
+## VIDEO: Tibbles
+
+-   Tibbles show data types; operations on a column depends on "type"
+
+-   <int> is integer
+
+-   <dbl> is double (i.e. real number)
+
+-   <chr> is character (i.e. strings)
+
+-   <dttm> is date-time
+
+-   <fct> is factor
+
+factors are implemented to categorize the data or represent categorical data and store it on multiple levels
+
+-   Tibbles force us to "tidy" our data at the beginning of the process (unlike data frames).
+
+-   Code Grade doesn't get along well with tibbles, so coding assignments will frequently ask you to store your answer as a data.frame.
+
+```{r}
+nycflights13::flights
+
+class(nycflights13::flights)
+
+as.data.frame(nycflights13::flights)
+
+class(as.data.frame(nycflights13::flights))
+```
+
+### as.data.frame()
+
+```{r}
+### Your solutions to coding assignments will often has this conversion
+flights |>
+  as.data.frame()
+```
+
+------------------------------------------------------------------------
+
+# VIDEO: Accessing & Indexing
+
+## Accessing a Column with `$` operator...or not...
+
+```{r}
+# Select the minute variable from flights data set
+#flights$minute
+
+select(flights, minute)
+
+```
+
+## Indexing a Column
+
+```{r}
+# See 5th through 12th elements of the minute variable in the flights data set
+flights$minute[5:12]
+```
+
+```{r}
+# R isn't Python
+flights$month[0]
+```
+
+## Indexing a DF
+
+```{r}
+# View the 5th through 12th columns, all the rows
+#flights[5:12]
+
+### it's more explicit to use a comma to indicate all rows
+flights[, 5:12]
+```
+
+## Indexing a DF
+
+```{r}
+# View 5th through 12th row, all the columns
+flights[1:3,1:4]
+```
+
+-   links with <https:://quarto.org>
+-   Embedded link with [click here](https:://quarto.org)
+
+See [here](https://quarto.org/docs/authoring/markdown-basics.html)
+
+------------------------------------------------------------------------
+
+# VIDEO: dplyr Basics
+
+# dplyr basics
+
+dplyr is a popular package in the Tidyverse
+
+## The Verbs
+
+dplyr "verbs": `filter`, `arrange`, `select`, `group_by`, `summarise`, `mutate`
+
+What the verbs have in common:
+
+1.  first argument in always a data frame
+
+2.  subsequent arguments typically describe which columns to operate on, using the variable names (without quotes)
+
+3.  output is always a new data frame
+
+## Verb Organization
+
+The Verbs are organized into four groups, based on what they operate on:
+
+1)  Rows
+2)  Columns
+3)  Groups
+4)  Tables (see ch. 20 in R4DS2)
+
+## The Pipe
+
+Solving complex problems requires using multiple verbs, and to do so we'll use the pipe `|>` or `%>%`.
+
+New Base R pipe: `|>` Common magrittr package pipe: `%>%`
+
+## Big Picture Walk through: Lots of Verbs + The Pipe
+
+Let's walk through line-by-line, highlighting and pressing either CONTROL + ENTER (PC) or CMD + RETURN (Mac).
+
+We'll learn more about the pipe `|>` in future videos!
+
+### Variables in flights
+
+*IAH* = George Bush Intercontinental Airport in Houston, TX
+
+*arr_delay* = arrival delay (how late the flight was to destination)
+
+### Example
+
+```{r}
+flights |>
+  filter(dest == "IAH") |> 
+  group_by(year, month, day) |> 
+  summarise(arr_delay_mean = mean(arr_delay, 
+                             na.rm = TRUE,
+                             .groups=c('year', 'month'))
+  )
+
+
+```
