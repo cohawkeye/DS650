@@ -1,0 +1,3169 @@
+---
+title: "650 Regression Notes"
+format: html
+editor: visual
+---
+
+# Load Packages
+
+```{r}
+library(tidyverse)
+```
+
+------------------------------------------------------------------------
+
+# Model Building
+
+Signal vs. Noise (Radio, TV, Parenting)
+
+Nate Silver, *The Signal and the Noise: Why Many Predictions Fail -- but Some Don't*, The Penguin Press, NY: 2012.
+
+## The Model
+
+$Outcome_i = Model_i + Error_i$
+
+If linear Model:
+
+$Outcome_i = (a + bx_i) + Error_i$
+
+$y_i = a + bx_i + \epsilon$
+
+```{r}
+#library(tidyverse)
+
+someXs <- 1:100
+someYs <- 4*(someXs) + 7
+someData <- data.frame(someXs, someYs)
+
+ggplot(someData) + 
+  aes(x = someXs, y = someYs) + 
+  geom_point() + 
+  labs(title = "Only Signal") + theme_minimal()
+```
+
+```{r}
+set.seed(1)
+
+someXs <- 1:100
+someYs <- 7 + 4*(someXs)
+noise <- rnorm(n = 100, mean = 0, sd = 5)
+
+someData <- data.frame(someXs, someYs+noise)
+
+ggplot(someData) + 
+  aes(x = someXs, y = someYs+noise) + 
+  geom_point() + 
+  labs(title = "Signal and Noise") + 
+  theme_minimal()
+```
+
+```{r}
+set.seed(1)
+
+someXs <- 1:100
+someYs <- 4*(someXs) + 7
+moreNoise <- rnorm(n = 100, mean = 30, sd = 35)
+
+someYs <- someYs + moreNoise
+someData <- data.frame(someXs, someYs)
+
+ggplot(someData) + 
+  aes(x = someXs, y = someYs) + 
+  geom_point() + 
+  labs(title = "Signal and Even More Noise") + 
+  theme_minimal() 
+
+### Show the linear model
+
+ggplot(someData) + aes(x = someXs, y = someYs) + geom_point() + labs(title = "Signal and Even More Noise") + theme_minimal() + geom_abline(intercept = lm(someYs ~ someXs, data = someData)$coefficients[1], slope = lm(someYs ~ someXs, data = someData)$coefficients[2], color = "red")
+```
+
+```{r}
+# What we'll be learning:
+lm(data = someData, someYs ~ someXs)
+```
+
+Actual ("the signal"): $y = 7 + 4(x)$
+
+Model: $\hat{y} = 41.608 + 3.984(x)$
+
+We won't know the signal; that's what we're looking to discover!
+
+[More info on linear regression from LSR](https://learningstatisticswithr.com/book/regression.html#introregression)
+
+------------------------------------------------------------------------
+
+## A Residual
+
+A *residual* is the difference between the actual value of y and the value of y predicted by the regression line.
+
+Residual = actual y - predicted y
+
+or
+
+Residual = observed y - expected y
+
+or
+
+$$
+\text{residual}_i = y_i - \hat{y_i}
+$$
+
+A *positive* residual means...
+
+A *negative* residual means...
+
+```{r}
+# Create a simple dataset
+x <- c(1, 2, 3, 4, 5)
+y <- c(2, 4, 6, 8, 10)  # Perfectly linear relationship (y = 2x)
+
+# Introduce one positive residual and one negative residual
+y[2] <- y[2] + 2  # Positive residual
+y[4] <- y[4] - 2  # Negative residual
+
+# Fit a linear model
+ex_model <- lm(y ~ x)
+
+# Plot the data and the fitted line
+plot(x, y, pch = 16, cex = 1.5, las = 1, col = "black", main = "Positive & Negative Residuals")
+abline(ex_model, col = "blue", lwd = 3)
+
+# Add residual lines
+for (i in 1:length(x)) {
+  lines(c(x[i], x[i]), c(y[i], predict(ex_model)[i]), col = "red", lty = 2, lwd = 2.5)
+}
+```
+
+"the line *underpredicts* when..."
+
+"the line *overpredicts* when..."
+
+If a residual is close to (or equals) zero, that means...
+
+Note: A residual is the *vertical* distance from a point to the LSRL
+
+When we use `lm()`, the residuals are stored for us `lm(…)$residuals`
+
+# ---
+
+# The Bikes Data Set
+
+```{r}
+library(tidyverse)
+
+#library(ggplot2) #ggplot
+#library(dplyr) #dplyr verbs
+#library(readr) #read_csv
+```
+
+*Practical Machine Learning in R*, pp. 104ff
+
+[Capital Bike Share](https://capitalbikeshare.com/), a bike rental program in the Washington, D.C., area
+
+Complaints: shortages on certain days and oversupply on other days
+
+Provide the bike rental company daily estimates of demand for the entire city
+
+------------------------------------------------------------------------
+
+## Bikes Data Dictionary
+
+temperature = average daily air temperature in degrees Fahrenheit
+
+humidity = average daily humidity, expressed as a decimal number from 0.0 to 1.0
+
+windspeed = average daily windspeed, in mph
+
+realfeel = measurement derived from temperature, humidity, cloud cover, and other weather factors, measured in degrees Fahrenheit
+
+weather = describes weather conditions
+
+-   1: Clear or partly cloudy
+
+-   2: Light precipitation
+
+-   3: Heavy precipitation
+
+date = day, month, year
+
+season = calendar season
+
+-   1: winter
+
+-   2: spring
+
+-   3: summer
+
+-   4: fall
+
+weekday = day of the week; integer ranging from 0: Sunday to 6: Saturday
+
+holiday = binary variable where
+
+-   1: holiday
+
+-   0: not holiday
+
+rentals = number of bicycle rental transactions on a given day throughout a city
+
+------------------------------------------------------------------------
+
+## Import data
+
+```{r}
+bikes <- read_csv("bikes.csv", show_col_types = FALSE)
+glimpse(bikes)
+```
+
+------------------------------------------------------------------------
+
+## Data Type Issues
+
+date, season, holiday, weekday, etc.
+
+```{r}
+summary(bikes)
+```
+
+------------------------------------------------------------------------
+
+## New Import: Update data types
+
+See documentation of `col_types` under `read_csv`
+
+Notice the change in summary statistics
+
+-   Quantitative: mean, stdev, 5-number summary, range, IQR
+
+-   Categorical: counts, proportions
+
+```{r}
+bikes <- read_csv("bikes.csv", col_types = "Dffffddddd")
+summary(bikes)
+
+View(bikes)
+#print(bikes)
+```
+
+## ---
+
+# Exploring Data Numerically
+
+## With summary()
+
+```{r}
+summary(bikes)
+
+```
+
+```{r}
+summary(bikes$rentals)
+```
+
+------------------------------------------------------------------------
+
+## With dplyr::glimpse()
+
+```{r}
+dplyr::glimpse(bikes)
+```
+
+------------------------------------------------------------------------
+
+## With psych::describe()
+
+```{r}
+library(psych, quietly = TRUE)
+
+psych::describe(bikes, IQR = TRUE, omit = TRUE)
+
+# omit = T: Do not convert non-numerical variables to numeric, omit them instead
+
+### Try it with omit = FALSE!
+
+```
+
+Comments...
+
+------------------------------------------------------------------------
+
+## With Hmisc::describe()
+
+```{r}
+library(Hmisc, quietly = TRUE)
+
+Hmisc::describe(bikes)
+
+## Note masking
+```
+
+Comments...
+
+## With DataExplorer
+
+On your own...
+
+## Correlation
+
+What do the following correlations tell us from the bikes data set?
+
+```{r}
+round(cor(bikes$humidity, bikes$rentals), 3)
+
+round(cor(bikes$windspeed, bikes$rentals), 3)
+
+round(cor(bikes$temperature, bikes$rentals), 3)
+```
+
+## corrplot() Review
+
+```{r}
+#install.packages("corrplot")
+library(corrplot, quietly = TRUE)
+```
+
+### Remove non-numeric variables
+
+```{r}
+bikenumeric <- bikes %>% 
+  select(-c(date, season, holiday, weekday, weather)) # notice the negative!
+
+bikenumeric
+
+round(cor(bikenumeric), 2)
+
+```
+
+### Correlograms
+
+```{r}
+library(corrgram)
+
+# A lot of unhelpful info if you use all variables
+corrgram(bikes)
+
+# Looking just at numeric variables
+corrgram(bikenumeric,
+         lower.panel = panel.pts,
+         diag.panel = panel.density,
+         upper.panel = panel.cor)
+
+```
+
+## Practice with Correlation Funnels
+
+Create a correlation funnel with `rentals` as the target.
+
+*(See Correlation Module for video and explanation)*
+
+```{r}
+
+```
+
+------------------------------------------------------------------------
+
+# ---
+
+# Exploring Missing Values
+
+## With Base R
+
+```{r}
+# Count total NAs in entire data set
+sum(is.na(bikes))
+
+# Calculate number of NAs in each column
+colSums(is.na(bikes))
+```
+
+## With skimr::skim()
+
+```{r}
+#install.packages("skimr", quietly = TRUE)
+library(skimr)
+
+skim(bikes)
+```
+
+## With dplyr::summarise()
+
+```{r}
+library(dplyr)
+
+bikes %>%
+  summarise(across(everything(), ~ sum(is.na(.))))
+```
+
+## With DataExplorer
+
+```{r}
+# Your turn!
+
+
+```
+
+# ---
+
+# Simple Linear Regression Model
+
+Least-squares regression line (LSRL)
+
+Ordinary Least-Squares Regression (OLSR)
+
+## Option 1: Just guess the mean rental
+
+Fast!
+
+...but it is a good model?
+
+```{r}
+rentals_mean <- mean(bikes$rentals)
+
+bikes |> 
+  ggplot() + 
+  aes(x = rentals) + 
+  geom_histogram(binwidth = 250, 
+                 fill = 'gray', 
+                 color = 'black') + 
+  geom_vline(aes(xintercept = rentals_mean), 
+             color = 'red', 
+             linetype = "dashed", 
+             linewidth = 1) +
+  labs(title = paste("Mean Rentals =", round(rentals_mean, 1)))
+
+# ggtitle() also works
+
+```
+
+One possible conclusion: We have 4504.3 rentals per day.
+
+## Option 2: Create a confidence interval
+
+$$\text{Point Estimate} \pm \text{Margin of Error}$$
+
+```{r}
+t.test(bikes$rentals, level = 0.95)
+
+# To pull out only the interval:
+#t.test(bikes$rentals, level = 0.95)$conf
+```
+
+Conclusion: We expect to rent 4363.7 to 4645.0 bikes per day (at 95% confidence).
+
+Benefit: Interval estimates provide more information than point estimates.
+
+Drawback: are the conditions for inference met?
+
+-   Is this a random sample or a census?
+
+-   Does the shape of the sample data need to be approximately normal?
+
+-   Are the observations independent?
+
+-   Could we get a better estimate if we factor in more information?
+
+## Option 3: Create a linear model using an explanatory (predictor) variable
+
+What if another variable could be used to help us predict rentals?
+
+-   Explanatory variable or predictor variable or feature or independent variable
+
+-   Response variable or outcome or dependent variable or target
+
+```{r}
+bikes |> ggplot() + 
+  aes(x = temperature, y = rentals) + 
+  geom_point() + 
+  geom_smooth(se = FALSE, 
+              formula = 'y~x', 
+              method = 'loess')
+```
+
+Positive trend
+
+```{r}
+# Moderate strength
+cor(bikes$temperature, bikes$rentals)
+```
+
+### Linear Model
+
+```{r}
+bikes |> ggplot() + aes(y = rentals, x = temperature) + 
+  geom_point() + 
+  geom_smooth(method = "lm",
+              formula = 'y ~ x',
+              se = FALSE, 
+              color = 'red', 
+              size = 1.5)
+```
+
+```{r}
+temp_model <- lm(rentals ~ temperature, data = bikes)
+temp_model
+```
+
+### Using the Pipe `%>%`
+
+```{r}
+bikes %>% lm(rentals ~ temperature, data = .)
+```
+
+### Using the Pipe `|>`
+
+```{r}
+bikes |> lm(rentals ~ temperature, data = _)
+```
+
+$$
+\hat{y} = -166.9 + 78.5(x) \\
+or\\
+y = -166.9 + 78.5x + \epsilon
+$$
+
+where y = rentals and x = temperature
+
+### Summary of the model
+
+`lm()` gives model coefficients (and lots of other stuff in the background)
+
+`summary(lm(...))` gives additional information about the model
+
+```{r}
+summary(temp_model)
+```
+
+# ---
+
+# The Coefficients of a Linear Model
+
+$$
+\hat{y} = a + bx \\or\\ \hat{y} = b_0 + b_1x \\or\\ \hat{y} = \hat{\beta_0} + \hat{\beta_1}x \\or\\ \hat{y} = mx + b 
+$$
+
+Coefficients, estimates
+
+------------------------------------------------------------------------
+
+## Finding estimates with `lm()`
+
+`lm(y ~ x, data = ...)`
+
+`lm(data = ..., y ~ x)`
+
+```{r}
+temp_model <- lm(data = bikes, rentals~temperature)
+temp_model
+
+# Alternate:
+# temp_model <- lm(rentals~temperature, data = bikes)
+```
+
+Alternate, but notice slight difference!
+
+-   CodeGrade alert!
+
+```{r}
+lm(bikes$rentals ~ bikes$temperature)
+```
+
+------------------------------------------------------------------------
+
+## Accessing the coefficients
+
+```{r}
+# Display both coefficients
+temp_model$coefficients
+
+# Pull only the Intercept
+temp_model$coefficients[1]
+
+# Pull only the Slope
+temp_model$coefficients[2]
+
+
+```
+
+------------------------------------------------------------------------
+
+## Interpreting the coefficients
+
+Y-Intercept $(0, y)$
+
+-   When the temperature is 0 degrees F, we predict -166.8767 rentals.
+
+Slope $\frac{\Delta y}{\Delta x}$
+
+-   For each additional 1 degree F increase in temperature, we predict 78.49539 more rentals.
+
+Comments
+
+-   "Prediction" or estimation language (not deterministic or a guarantee)
+
+-   Y-intercept may not have meaningful interpretation
+
+-   For each 1 additional \[explanatory variable\], we predict \[slope\] more \[response variable\].
+
+[More on interpreting regression coefficients from LSR](https://learningstatisticswithr.com/book/regression.html#regressionestimation)
+
+------------------------------------------------------------------------
+
+## Viewing the model
+
+```{r}
+View(temp_model)
+```
+
+------------------------------------------------------------------------
+
+## Finding the estimates manually
+
+1.  First, calculate the **variance** of x (the explanatory variable).
+
+-   Variance measures the spread or dispersion of a single quantitative variable around its mean. It quantifies how far individual observations deviate from the mean.
+
+$$
+\text{var}(x) = s_x^2 = \frac{1}{n-1} \sum_{i=1}^{n} (x_i - \bar{x})^2
+$$
+
+2.  Second, calculate the **covariance** between x and y.
+
+$$
+\text{Cov}(x, y) = s_{xy} = \frac{1}{n-1} \sum_{i=1}^{n} (x_i - \bar{x})(y_i - \bar{y})
+$$
+
+-   **Covariance** measures the relationship between two variables.
+
+-   Covariance can be **positive** (both variables increase together), **negative** (one increases while the other decreases), or **zero** (no linear relationship).
+
+-   Covariance is not standardized, which is why **correlation** $r$ is often preferred since it scales covariance between -1 and 1.
+
+3.  Finally, calculate the slope and y-intercept.
+
+-   Slope $b_1 = \displaystyle\frac{Cov(x, y)}{var(x)}$
+
+-   Y-intercept $b_0 = \bar{y}-b_1(\bar{x})$
+
+```{r}
+# Variance of explanatory
+var_temp <- var(bikes$temperature)
+
+# Calculate covariance
+cov_temp_rentals <- cov(bikes$temperature, bikes$rentals)
+
+# Slope = covariance(x, y) / variance(x)
+B1 <- cov_temp_rentals / var_temp
+B1
+
+# Intercept = mean(y) - slope*mean(x)
+B0 <- mean(bikes$rentals - B1 * mean(bikes$temperature))
+B0
+
+# These match with the output from lm()
+temp_model$coefficients
+```
+
+# ---
+
+# The y = x line
+
+A regression model isn't always what is needed.
+
+![](Home%20Prices%20with%20y%20=%20x.png){fig-align="center"}
+
+ChartR email, Friday, June 21, 2024
+
+# ---
+
+# Making Predictions with a Linear Model
+
+The general equation:
+
+$y_i = b_0 + b_ix_i + e_i$
+
+In this class, we generally don't include the $\epsilon$, but use $\hat{y}$ instead.
+
+$\hat{y}_i = b_0 + b_ix_i$
+
+```{r}
+ggplot(bikes, aes(x = temperature, y = rentals)) +
+  geom_point() +  
+  geom_smooth(method = "lm", 
+              color = "red", 
+              formula = 'y ~ x',
+              se = FALSE, # No error bounds
+              linewidth = 1.5) +
+  theme_minimal() 
+
+# Base R plotting
+# plot(data = bikes, rentals ~ temperature, las = 1)
+# abline(temp_model, col = "red", lwd = 2)
+```
+
+```{r}
+temp_model$coefficients
+```
+
+## Make a prediction
+
+### Predict manually
+
+Let's look at the 15th observation.
+
+```{r}
+# bikes[row, column]
+bikes[15, ]
+```
+
+```{r}
+# bikes[row, specific columns]
+bikes[15, c("rentals", "temperature")]
+```
+
+```{r}
+# Access relevant info from 15th observation
+bikes$temperature[15]
+bikes$rentals[15]
+
+```
+
+```{r}
+b0 <- temp_model$coefficients[1]  
+b1 <- temp_model$coefficients[2] 
+temp <- bikes$temperature[15]  
+e1 <- temp_model$residuals[15] 
+
+print(paste("Predicted rentals when the temp = 37.3 deg: ", b0 + b1*temp)) 
+print(paste("Residual when the temp = 37.3 deg: ", e1)) 
+```
+
+$$
+\hat{y} = -166.8767 + 78.4954(37.34) = 2764.139 \text{ predicted rentals}
+$$
+
+### Predict with `$fitted.values` and `predict()`
+
+```{r}
+temp_model$fitted.values[15]
+```
+
+`predict()` allows us to make predictions with a brand new observation
+
+We need to input the new data as a data frame.
+
+```{r}
+new.data <- data.frame(temperature = 37.34)
+
+predict(temp_model, 
+        newdata = new.data)
+```
+
+## Where did we get the coefficients?
+
+$b_0 = \bar{y} − b_1\bar{x}$
+
+$b_1 = \displaystyle\frac{\sum{(x_i − \bar{x})(y_i − \bar{y})}}{\sum{(x_i − \bar{x})^2}} = \frac{cov(x, y)}{var(x)}$
+
+Or...
+
+$b_1 = r_{xy}\frac{s_y}{s_x}$
+
+# ---
+
+# Confidence Interval for $E[Y_s]$
+
+Make a prediction for the linear model $\hat{y}=a+bx$
+
+-   Plug in x and solve for $\hat{y}$.
+
+-   Point estimate
+
+------------------------------------------------------------------------
+
+$E[Y_s]$ = the expected response $Y$ when explanatory is $s$
+
+Expected value, aka, the mean
+
+## Example
+
+What is the mean response (i.e., mean rentals) on a 70 degree day? That is, what is the mean of $Y_{70}$?
+
+```{r}
+ggplot(data = bikes, aes(x = temperature, y = rentals)) +
+  geom_point() +
+  geom_smooth(method = "lm", 
+              formula = y~x, 
+              se = TRUE,
+              level = 0.95) +
+  labs(title = "95% Confidence Band") + 
+  geom_vline(xintercept = 70, color = "red", size = 2)
+```
+
+Notice the wider band at the extremes, where there is less data
+
+```{r}
+new.data <- data.frame(temperature = c(70))
+
+predict(temp_model, 
+        newdata = new.data, 
+        interval = 'confidence',  
+        level = 0.95)
+
+```
+
+Interpretation:
+
+We are 95% confident that the \*mean\* number of rentals when the temperature is \*70 degrees\* is between (5195.4, 5460.2) bikes.
+
+## Comparison to an earlier model
+
+```{r}
+# Using rentals only
+t.test(bikes$rentals, level = 0.95)$conf[1:2]
+```
+
+| Model                                     | 95% Confidence Interval |
+|-------------------------------------------|-------------------------|
+| T Interval for Mean Rentals               | (4363.684, 4645.014)    |
+| Confidence Interval for Mean at Temp = 70 | (5195.4, 5460.2)        |
+
+The first model would likely *severely underestimate* the demand for rentals!
+
+------------------------------------------------------------------------
+
+## CI Formula
+
+$$
+\hat{y}_s \pm t^**S\sqrt{\frac{1}{n}+\frac{(x_s-\bar{x})^2}{ss_x}}
+$$
+
+where
+
+$\hat{y_s}$ = the predicted y at a certain value of the explanatory variable
+
+$t^*$ = the t critical value from a *t*-distribution with df = n - 2
+
+$S$ = the standard deviation of the residuals
+
+$n$ = sample size
+
+$x_s$ = the particular value of the explanatory variable
+
+$\bar{x}$ = the average of the explanatory variable
+
+$ss_x$ = the sum of squares for the explanatory variable: $\Sigma(x_i - \bar{x})^2$
+
+# ---
+
+# Prediction Interval for $Y_s$
+
+What is the expected number of rentals **over several days** with temperatures of 70 degrees?
+
+What is the expected number of rentals **on a day** that the temperature is 70 degrees?
+
+Predicting the rentals on a single day will have *more variability* (and hence a wider confidence interval) than predicting the average rentals.
+
+Individual observations vary more than averages.
+
+```{r}
+new.data <- data.frame(temperature = 70)
+
+predict(temp_model, 
+        newdata = new.data, 
+        interval = 'prediction', # the only change from calculating a CI 
+        level = 0.95)
+```
+
+------------------------------------------------------------------------
+
+## Comparing Bands
+
+### Numerically (for one temperature)
+
+```{r}
+## Compare CI with PI
+
+new.data <- data.frame(temperature = 70)
+
+# Confidence interval
+predict(temp_model, 
+        newdata = new.data, 
+        interval = 'confidence', 
+        level = 0.95)
+
+# Prediction interval
+predict(temp_model, 
+        newdata = new.data, 
+        interval = 'prediction', 
+        level = 0.95)
+```
+
+### Numerically (for all temperatures)
+
+```{r}
+# Create new data for predictions
+new_data <- bikes |> select(temperature) |> arrange(desc(temperature))
+
+# Get predictions from prediction intervals for ALL temperatures
+predsPI <- predict(temp_model, newdata = new_data, interval = "prediction")
+
+# Add PI predictions to new_data
+new_data$fitPI <- predsPI[, "fit"]
+new_data$lwrPI <- predsPI[, "lwr"]
+new_data$uprPI <- predsPI[, "upr"]
+
+# Get predictions with both confidence intervals
+predsCI <- predict(temp_model, newdata = new_data, interval = "confidence")
+
+# Add PI predictions at each temperature to new_data
+new_data$fitCI <- predsCI[, "fit"]
+new_data$lwrCI <- predsCI[, "lwr"]
+new_data$uprCI <- predsCI[, "upr"]
+
+# View
+# Note: every temperature has it's own CI & PI
+new_data |> select(temperature, lwrPI, uprPI, lwrCI, uprCI) |>
+  mutate(mePI = (uprPI - lwrPI)/2, # calculate margin of error for PI
+         meCI = (uprCI - lwrCI)/2) |> # calculate margin of error for CI
+  round(2) |> 
+  head(10) 
+```
+
+### Visually
+
+```{r}
+# Plot
+ggplot()+
+  geom_point(data = bikes, aes(x = temperature, y = rentals)) +  
+  geom_ribbon(data = new_data, # Bounds of Prediction interval
+              aes(x = temperature,
+                  ymin = lwrPI,
+                  ymax = uprPI),
+              alpha = 0.2,
+              fill = "yellow") +
+  geom_ribbon(data = new_data, # Bounds of Confidence interval
+              aes(x = temperature,
+                  ymin = lwrCI,
+                  ymax = uprCI),
+              alpha = 0.8,
+              fill = "blue") +
+    geom_line(data = new_data,
+            aes(x = temperature,
+                y = fitCI),
+            color = "black",
+            linewidth = 1) +
+
+  labs(title = "CI (blue) vs. PI (yellow)") +
+  theme_minimal()
+
+```
+
+------------------------------------------------------------------------
+
+## PI Formula
+
+$$
+\hat{y}_s \pm t^**S\sqrt{1+\frac{1}{n}+\frac{(x_s-\bar{x})^2}{ss_x}}
+$$
+
+The only difference from the earlier confidence interval formula is the 1, which is factoring in the variability of a single observation.
+
+# ---
+
+# Testing the Assumptions
+
+"Checking conditions"
+
+For linear regression model to be valid...
+
+1.  Approximately linear form
+
+    Not a condition in multiple regression
+
+In order to use the regression model for formal inference (CIs, STs, p-values), we check that the residuals have the following criteria:
+
+2.  Zero mean
+3.  Approximately normally distributed
+4.  Equal Variance across values of independent variable
+
+For time series data:
+
+5.  No autocorrelation
+
+------------------------------------------------------------------------
+
+## 1) The association is approximately linear
+
+Not curved
+
+```{r}
+x <- 1:20
+y <- x^2
+plot(x, y, pch = 16, las = 1, main = "Don't use a linear model for a curved association")
+abline(lm(y ~ x), col = "red", lwd = 2)
+
+# Residual plot
+plot(x, lm(y ~ x)$residuals, pch = 16, ylab = "Residuals", main = "Residual plots can help see curved patterns")
+abline(h = 0, col = "red", lwd = 2)
+```
+
+------------------------------------------------------------------------
+
+## 2) The residuals have mean = 0
+
+```{r}
+mean(temp_model$residuals)
+
+# Scientific notation: 0.000 000 000 001246512
+
+```
+
+If you are using `lm()`, this will always in the case!
+
+Not true for ridge regression or lasso regression or model without intercept ($y = b_1x$)
+
+------------------------------------------------------------------------
+
+## 3) Normality of residuals
+
+If the residuals of the model are normally distributed, this implies our errors are random noise and all the signals have been captured (PMLwR, 127).
+
+Residual = Actual y - Predicted y
+
+```{r}
+temp_model$residuals |> 
+  round(1) |> 
+  head(10)
+
+# See five-number summary of residuals
+summary(temp_model)
+```
+
+```{r}
+ggplot() + 
+  aes(x = temp_model$residuals) + 
+    geom_histogram(binwidth = 500)
+
+
+```
+
+```{r}
+ggplot() +
+  aes(x = temp_model$residuals) +
+  geom_histogram(binwidth = 500, fill = "lightblue", color = "black", alpha = 0.7) +
+  geom_boxplot(aes(y = 120),  # Boxplot aligned at y = 120
+               width = 10,  # Adjust the width of the boxplot
+               color = "black",
+               fill = "lightblue",
+               outlier.shape = 16,
+               outlier.color = "black") +
+  labs(x = "Residuals", y = "Frequency") +
+  theme_minimal()
+
+```
+
+```{r}
+
+ggplot(data.frame(residuals = temp_model$residuals), aes(x = residuals)) +
+  geom_histogram(aes(y = after_stat(density)), 
+                 binwidth = 500, 
+                 color = "black", 
+                 fill = "lightblue") +  # Histogram with density scale
+  stat_function(fun = dnorm, 
+                args = list(mean = mean(temp_model$residuals), 
+                            sd = sd(temp_model$residuals)), 
+                color = "red", linewidth = 1.2) +  # Overlay normal curve
+  theme_minimal() +
+  labs(title = "Histogram of Residuals with Normal Curve",
+       x = "Residuals", 
+       y = "Density")
+
+```
+
+### Visualize with OLSRR
+
+```{r}
+#install.packages("olsrr", quietly = TRUE)
+library(olsrr)
+```
+
+Compare histogram to normal curve
+
+```{r}
+ols_plot_resid_hist(temp_model)
+```
+
+### Visualize with Normal QQ-plot
+
+A straight line in the Q-Q plot suggests that the data follow the theoretical distribution (e.g., normal distribution).
+
+Significant deviations from the line (curvature, skew) suggest departures from normality.
+
+```{r}
+# Base R
+qqnorm(temp_model$residuals)
+qqline(temp_model$residuals, col = "red", lwd = 2, pch = 16)
+```
+
+#### Example with Curved Data
+
+```{r}
+# Skewed data from chi-squared distribution
+df <- data.frame(values = rchisq(100, df = 3))
+
+# Q-Q plot
+qqnorm(df$values, main = "Q-Q Plot: Data vs Normal", col = "blue", pch = 19)
+qqline(df$values, col = "red", lwd = 2)
+```
+
+### Residuals listed in summary()
+
+```{r}
+summary(temp_model)
+```
+
+```         
+Residuals:
+    Min      1Q  Median      3Q     Max 
+-4615.3 -1134.9   -104.4  1044.3  3737.8 
+```
+
+MIN: For at least one temperature, our model overpredicted by 4615.3 rentals.
+
+MAX: For at least temperature, our model underpredicted by 3737.8 rentals.
+
+MEDIAN: At least half of the residuals are less than -104.4 (our model typically overpredicts).
+
+------------------------------------------------------------------------
+
+## 4) Homoskedasticity
+
+"Equal variance"
+
+Condition: variance of the residuals is constant
+
+Homoskedasticity
+
+Heteroskedasticity
+
+```{r}
+# Set seed for reproducibility
+set.seed(1)
+
+# Generate data for Homoskedasticity
+x_homoskedastic <- runif(100, 0, 100)
+y_homoskedastic <- 3 * x_homoskedastic + rnorm(100, mean = 0, sd = 20)
+
+# Generate data for Heteroskedasticity
+x_heteroskedastic <- runif(100, 0, 100)
+y_heteroskedastic <- 3 * x_heteroskedastic + rnorm(100, mean = 0, sd = x_heteroskedastic)
+
+# Combine data into data frames
+data_homoskedastic <- data.frame(X = x_homoskedastic, Y = y_homoskedastic)
+data_heteroskedastic <- data.frame(X = x_heteroskedastic, Y = y_heteroskedastic)
+
+# Plot Homoskedasticity
+plot_homoskedastic <- ggplot(data_homoskedastic, aes(x = X, y = Y)) +
+  geom_point(color = "blue", alpha = 0.7) +
+  labs(title = "Homoskedasticity", x = "X", y = "Y") +
+  theme_minimal()
+
+# Plot Heteroskedasticity
+plot_heteroskedastic <- ggplot(data_heteroskedastic, aes(x = X, y = Y)) +
+  geom_point(color = "red", alpha = 0.7) +
+  labs(title = "Heteroskedasticity", x = "X", y = "Y") +
+  theme_minimal()
+
+# Arrange the two plots side-by-side
+library(gridExtra)
+grid.arrange(plot_homoskedastic, plot_heteroskedastic, ncol = 2)
+
+```
+
+The larger the dataset, the less impact heteroskedasticity has on the model.
+
+```{r}
+ggplot() + aes(y = temp_model$residuals, x = temp_model$fitted.values) + 
+  geom_point() + 
+  labs(x = "Fitted Value", y = "Residual") +
+  geom_hline(yintercept = 0, color = "red") + 
+  geom_smooth(method = "loess", formula = "y ~ x")
+```
+
+```{r}
+# Short-cut function
+ols_plot_resid_fit(temp_model)
+```
+
+## 5) Autocorrelation
+
+Autocorrelation is the correlation of a variable with itself at different points in time.
+
+Residuals should be independent, not associated
+
+Time series
+
+### Durbin-Watson (DW) Test
+
+-   0 to 2 = positive autocorrelation
+
+-   2 = no autocorrelation
+
+-   2 to 4 = negative autocorrelation
+
+`max.lag = 1` : compares residual to the residual immediately before it
+
+```{r}
+library(car, quietly = TRUE)
+durbinWatsonTest(temp_model, max.lag = 1)
+```
+
+Conclusion: Evidence that residuals are positively correlated
+
+-   Model may not be capturing the underlying signal in the data
+
+-   There may be some **time series effects** at play (e.g., seasonal trends)
+
+-   The model might need to include additional predictors or take time-dependent relationships into account.
+
+For more on autocorrelation, see [Regression: Models, Methods, Applications](https://sadbhavnapublications.org/research-enrichment-material/2-Statistical-Books/Regression-Models,-Methods-and-Applications.pdf#page=95), page 80ff
+
+------------------------------------------------------------------------
+
+# -
+
+# What if assumptions are not met?
+
+What's your goal? If you're not doing CI or ST or making inferences or relying on p-values, then residual analysis isn't that important!
+
+-   Influential point analysis
+
+-   Look for multicollinearity
+
+-   Try a non-linear model (e.g. polynomial regression)
+
+-   Perform a transformation
+
+-   Consider interactions
+
+-   More data (of good quality) may help
+
+------------------------------------------------------------------------
+
+## Built-In Diagnostic Plots
+
+```{r}
+plot(temp_model, pch = 16, col = "black", las = 1)
+```
+
+*Scale-location*
+
+-   helps to detect heteroscedasticity (non-constant variance of residuals).
+
+*Residuals vs. Leverage*
+
+-   displays the residuals against the leverage of each observation (a measure of how much influence a data point has on the fitted model).
+
+-   useful for diagnosing problems with data points that could unduly affect the fit of the model
+
+-   Cook's Distance
+
+------------------------------------------------------------------------
+
+## Tests for Non--Normality & Heteroskedasticity
+
+Rather than just visual judgment, there are statistics we can use to assist in testing assumptions for residual analysis.
+
+------------------------------------------------------------------------
+
+### For normality of residuals
+
+#### Perform Shapiro-Wilk Test
+
+Null Hypothesis $H_0$: The data come from a normal distribution.
+
+Alt Hypothesis $H_a$: The data *do not* come from a normal distribution.
+
+The Shapiro-Wilk test evaluates if the sample comes from a normal distribution. It's effective for small to moderate sample sizes ($n<5000$).
+
+If $\text{p-value} < 0.05$, we reject $H_0$ and have evidence the residuals are not normally distributed.
+
+```{r}
+shapiro.test(temp_model$residuals)
+```
+
+------------------------------------------------------------------------
+
+#### Perform Kolmogorov-Smirnov Test
+
+Compares the sample distribution to a specified theoretical distribution (e.g., normal distribution). Less sensitive than the Shapiro-Wilk test for smaller samples.
+
+Null Hypothesis $H_0$: The sample distribution matches the specified theoretical distribution (e.g., normal distribution with given parameters).
+
+Alt Hypothesis $H_a$: The sample distribution does not match the specified theoretical distribution.
+
+```{r}
+temp_residuals <- temp_model$residuals
+
+ks.test(temp_residuals, "pnorm", mean = mean(temp_residuals), sd = sd(temp_residuals))
+```
+
+For larger datasets ($n>5000$), tests may become overly sensitive, detecting minor deviations that aren't practically significant. In such cases, focus on visual diagnostics.
+
+If $\text{p-value} < 0.05$, we reject $H_0$ and have evidence the distribution does not match the specified distribution.
+
+------------------------------------------------------------------------
+
+##### SW vs KS
+
+Shapiro-Wilk Test: Specifically designed to test for normality; high sensitivity to deviations from normality for small-to-moderate sample sizes.
+
+Kolmogorov-Smirnov Test: More general; compares the sample to any specified distribution; less sensitive than SW to deviations from normality in smaller datasets.
+
+There are others: Cramer-von Mises, Anderson-Darling
+
+------------------------------------------------------------------------
+
+### For heteroskedasticity
+
+#### Perform Breusch-Pagan (BP) Test
+
+The Breusch-Pagan test is a statistical test used to assess heteroskedasticity in a linear regression model.
+
+$H_0$: The variance of the residuals is constant (homoscedasticity).
+
+$H_a$: The variance of the residuals is not constant (heteroscedasticity).
+
+-   If the p-value from `bptest()` is greater than 0.05, there is no evidence of heteroskedasticity.
+
+-   If the p-value is less than or equal to 0.05, you would reject the null hypothesis, indicating evidence that heteroscedasticity is present.
+
+```{r}
+# install.packages("lmtest")
+library(lmtest)
+bptest(temp_model)
+```
+
+# ---
+
+# ------------------------------------
+
+# ---
+
+# Multiple Regression
+
+Multiple regression is an extension of regression
+
+Simple regression: $y_i = b_0 + b_1x_i + e_i$
+
+Multiple regression: $y_i = b_0 + b_{1}x_{1i} + b_{2}x_{2i}...b_{n}x_{ni} + e_i$
+
+-   $b_{1}$ is the coefficient for the first predictor, $x_1$
+
+-   $b_{2}$ is the coefficient for the second predictor, $x_2$
+
+-   $b_{n}$ is the coefficient for the nth predictor, $x_n$
+
+-   $e_i$ is the difference between the predicted and observed value for the $i$th observation
+
+```{r}
+bikes_model1 <- lm(data = bikes, rentals ~ humidity + temperature + windspeed)
+bikes_model1
+```
+
+------------------------------------------------------------------------
+
+## Write the equation of a multiple linear model
+
+$$
+\widehat{rentals} = b_0 + b_1(humidity_i) + b_2(temperature_i) + b_3(windspeed_i)
+$$
+
+$$
+\widehat{rentals} = 2706.00 - 3100.12(humidity_i) + 78.32(temperature_i) - 115.46(windspeed_i)
+$$
+
+```{r}
+summary(bikes_model1)
+```
+
+------------------------------------------------------------------------
+
+## Visualizing Four Variables in One Plot
+
+```{r}
+library(plotly, quietly = TRUE)
+```
+
+```{r}
+plot_ly(data = bikes,
+  x = ~humidity,
+  y = ~temperature,
+  z = ~windspeed,
+  type = "scatter3d",
+  mode = "markers",
+  marker = list(size = 5, color = ~rentals, colorscale = "Viridis",
+    colorbar = list(
+      title = "Number of Rentals",  # Title for the color scale legend
+      tickformat = ".2f"     # Format the ticks (optional)
+)))
+```
+
+------------------------------------------------------------------------
+
+## Predict manually
+
+Let's consider the 15th observation.
+
+$$
+\widehat{rentals} = 2706.00 - 3100.12(humidity_i) + 78.32(temperature_i) - 115.46(windspeed_i)
+$$
+
+```{r}
+# bikes[row I want, columns I want]
+bikes[15, c("humidity", "temperature", "windspeed", "rentals")]
+```
+
+```{r}
+# 2706.00 - 3100.12(humidity_i) + 78.32(temperature_i) - 115.46(windspeed_i)
+
+2706.00 - 3100.12*(0.49875) + 78.32*(37.33997) - 115.46*(6.576293)
+
+# Note the need for multiple symbol *
+
+```
+
+```{r}
+# This works too
+
+# I used `pull()` to have cleaner output; compare with code below
+2706.00 - 3100.12*(pull(bikes[15, "humidity"])) + 78.32*(pull(bikes[15, "temperature"])) - 115.46*(pull(bikes[15, "windspeed"]))
+
+
+# Includes an unnecessary column name
+ 2706.00 - 3100.12*(bikes[15, "humidity"]) + 78.32*(bikes[15, "temperature"]) - 115.46*(bikes[15, "windspeed"])
+```
+
+------------------------------------------------------------------------
+
+## Predict with `fitted.values`
+
+```{r}
+# Difference due to using rounded coefficients above
+bikes_model1$fitted.values[15]
+```
+
+------------------------------------------------------------------------
+
+## Predict with `predict()`
+
+`fitted.values` only works for observations *already present* in the data set
+
+`predict()` allows us to make predictions with brand new observation
+
+Use the multiple regression model above to predict the number of rentals for a humidity of 0.65, a temperature of 38 degrees, and a windspeed of 7.
+
+```{r}
+new.data <- data.frame(humidity = 0.65, temperature = 38, windspeed = 7)
+
+predict(bikes_model1, 
+        newdata = new.data)
+
+```
+
+We can also make multiple predictions by using `c()`.
+
+```{r}
+new.data <- data.frame(humidity = c(0.65, 0.85), temperature = c(38, 80), windspeed = c(7, 2))
+
+predict(bikes_model1, 
+        newdata = new.data)
+```
+
+# ---
+
+# Diagnostics
+
+-   Residual analysis
+
+    -   `plot(model)` graphics
+
+-   Influential point analysis
+
+-   R-squared
+
+-   Adjusted R-squared
+
+-   P-values
+
+-   F-test: Overall model fit ("omnibus test")
+
+-   Mallows' C
+
+-   VIF for multicollinearity
+
+We recommend a holistic approach, rather than relying too heavily on one metric (e.g., p-values).
+
+------------------------------------------------------------------------
+
+## Comparing Models
+
+Let's compare the simple regression model using only temperature to predict rentals and the multiple linear regression model using temperature, humidity, and windspeed to predict rentals.
+
+### **Adjusted R-squared**
+
+We avoid using r-squared when we have multiple predictors
+
+Adjusted r-squared penalizes the model if it has unhelpful predictors
+
+We want higher values (i.e., maximize r-squared)
+
+```{r}
+summary(temp_model)$adj.r.squared
+summary(bikes_model1)$adj.r.squared
+```
+
+### **AIC: Akaike Information Criterion**
+
+Seeks to balance model fit with model complexity
+
+We want lower values (i.e., minimize AIC)
+
+```{r}
+#library(stats)
+AIC(temp_model)
+AIC(bikes_model1)
+```
+
+### **BIC: Bayesian Information Criterion**
+
+Stronger penalty for model complexity; prefers model parsimony (simplicity)
+
+```{r}
+BIC(temp_model)
+BIC(bikes_model1)
+```
+
+### Residual Standard Error $S$ and RMSE
+
+We want smaller values of $S$ (i.e., minimize $S$)
+
+```{r}
+summary(temp_model)
+```
+
+```{r}
+summary(temp_model)$sigma
+summary(bikes_model1)$sigma
+
+```
+
+```{r}
+# Custom RMSE function
+calculate_rmse <- function(actual, predicted) {
+  sqrt(mean((actual - predicted)^2))
+}
+
+calculate_rmse(bikes$rentals, temp_model$fitted.values)
+calculate_rmse(bikes$rentals, bikes_model1$fitted.values)
+```
+
+In large data sets, residual standard error (RSE or $S$) is the same as **root mean squared error** (RMSE)
+
+Notice $S$ = 1509 and RMSE = 1507.3 for temp_model
+
+------------------------------------------------------------------------
+
+### F-Statistic
+
+Overall model fit (omnibus test, like ANOVA)
+
+F-statistic tests the hypotheses:
+
+$H_0: \beta_1 = \beta_2 = ... = \beta_p=0$
+
+-   That is, none of the predictors have a statistically significant relationship with the response variable.
+
+$H_a: \text{At least one } \beta_i \text{ is not zero}.$
+
+------------------------------------------------------------------------
+
+Large F: Model with predictors fits better than a model without predictors
+
+"Large"?
+
+If `P-value < alpha`, reject $H_0$ and find convincing evidence that at least one predictor is associated with the response variable.
+
+A significant F-statistic **does not imply** all predictors are significant.
+
+```{r}
+# Find statistic listed in summary
+summary(temp_model)
+
+# Pull only F-statistic
+summary(temp_model)$fstatistic
+```
+
+------------------------------------------------------------------------
+
+### Mallows' C:
+
+-   $C_p​ ≈ p$: If C = number of predictors, then it indicates a good model. The model explains the data as well as the full model without excessive complexity.
+
+-   $C_p​>p$: Indicates the model might be overfitting or includes unnecessary predictors.
+
+-   $C_p​ < p$: Indicates the model is underfitting, failing to capture important variability in the data.
+
+```{r}
+# Custom Mallows' C function
+calculate_MallowsC <- function(dataset, model) {
+  # Residual sum of squares (RSS)
+  rss <- sum(residuals(model)^2)
+
+  # Mean squared error (MSE)
+  mse <- summary(model)$sigma^2
+
+  # Number of observations
+  n <- nrow(dataset)
+
+  # Number of parameters (predictors + intercept)
+  p <- length(coef(model))
+
+# Calculate Mallow's Cp
+cp <- (rss / mse) - (n - 2 * p)
+cat("Mallows' C: ", cp, "\n")
+cat("Number of predictors (including intercept): ", p, "\n")
+
+  }
+
+calculate_MallowsC(bikes, temp_model)
+calculate_MallowsC(bikes, bikes_model1)
+
+```
+
+$C_p​ ≈ p$ When the model is well-specified and the residuals are approximately normally distributed, with no major issues like overfitting or underfitting.
+
+------------------------------------------------------------------------
+
+## Summary on Diagnostics
+
++-------------------------------------------+-----------------------------------------------------------------------+--------------------------------------------------------------------------------------------------+
+| **Metric**                                | **Purpose**                                                           | **When to Use**                                                                                  |
++===========================================+=======================================================================+==================================================================================================+
+| **R\^2**                                  | Proportion of variance explained by the model.                        | Not recommended for model selection as it always increases with added predictors.                |
++-------------------------------------------+-----------------------------------------------------------------------+--------------------------------------------------------------------------------------------------+
+| **Adjusted R\^2**                         | Adjusts ( R\^2 ) for the number of predictors to prevent overfitting. | Use when you care about the proportion of explained variance, adjusted for size.                 |
++-------------------------------------------+-----------------------------------------------------------------------+--------------------------------------------------------------------------------------------------+
+| **AIC**                                   | Balances goodness-of-fit and complexity (lower is better).            | Use when you want a general-purpose metric for balancing fit and parsimony.                      |
+|                                           |                                                                       |                                                                                                  |
+| Akaike Information Criterion              |                                                                       |                                                                                                  |
++-------------------------------------------+-----------------------------------------------------------------------+--------------------------------------------------------------------------------------------------+
+| **BIC**                                   | Similar to AIC but with a stronger penalty for additional predictors. | Use when you prioritize simpler models or have a large sample size.                              |
+|                                           |                                                                       |                                                                                                  |
+| Bayesian Information Criterion            |                                                                       |                                                                                                  |
+|                                           |                                                                       |                                                                                                  |
+| aka, **SBC** (Schwarz Bayesian Criterion) |                                                                       |                                                                                                  |
++-------------------------------------------+-----------------------------------------------------------------------+--------------------------------------------------------------------------------------------------+
+| **Mallows'** $C_p$                        | Evaluates the trade-off between model complexity and goodness of fit. | Use for model selection in linear regression to identify models that balance fit and simplicity. |
++-------------------------------------------+-----------------------------------------------------------------------+--------------------------------------------------------------------------------------------------+
+
+------------------------------------------------------------------------
+
+## Formulas
+
+### **R\^2 (Coefficient of Determination)**
+
+$R^2 = 1 - \frac{\text{SS}_{\text{residuals}}}{\text{SS}_{\text{total}}}$
+
+-   $\text{SS}{\text{residuals}}$: Sum of squared residuals.
+-   $( \text{SS}{\text{total}} )$: Total sum of squares.
+
+------------------------------------------------------------------------
+
+### **Adjusted R\^2**
+
+$\text{Adjusted } R^2 = 1 - \left(1 - R^2\right)\frac{n - 1}{n - k - 1}$
+
+-   R\^2: Coefficient of determination.
+
+-   n: Number of observations.
+
+-   k: Number of predictors in the model.
+
+------------------------------------------------------------------------
+
+### **Akaike Information Criterion (AIC)**
+
+$\text{AIC} = - 2\ln(L) + 2k$
+
+-   k: Number of parameters in the model.
+
+-   L : Maximum likelihood of the model.
+
+measure of fit + complexity penalty
+
+[Derivation (pp. 20ff)](https://www.stats.ox.ac.uk/~ripley/Nelder80.pdf)
+
+------------------------------------------------------------------------
+
+### **Bayesian Information Criterion (BIC)**
+
+$\text{BIC} = - 2\ln(L) + k\ln(n)$
+
+-   k: Number of parameters in the model.
+-   n: Number of observations.
+-   L : Maximum likelihood of the model.
+
+measure of fit + complexity penalty
+
+------------------------------------------------------------------------
+
+### F-statistic
+
+$F = \displaystyle\frac{\text{Variance explained by model}}{\text{Variance NOT explained by model (residuals)}} = \frac{MSR}{MSE}$
+
+-   MSR = Mean Squared from Regression, $\text{MSR} = \frac{SSR}{p - 1}$
+
+-   MSE = Mean Squared Error (residuals), $\text{MSE} = \frac{SSE}{n - p}$
+
+------------------------------------------------------------------------
+
+### Mallows' $C_p$
+
+$C_p = \frac{\text{RSS}_p}{\hat{\sigma}^2} - (n - 2p)$
+
+-   $RSS_p​$: Residual Sum of Squares for the model with ppp predictors.
+
+-   $\hat{\sigma}^2$: Estimate of the error variance from the full model.
+
+-   n: Number of observations.
+
+-   p: Number of predictors, including the intercept.
+
+Measure of fit + complexity penalty
+
+# ---
+
+# Standardized Regression Coefficients
+
+Understanding the coefficients is tricky with multiple regression since the units and scales of the explanatory variables will often be different.
+
+Which predictor has the greatest influence on rentals?
+
+```{r}
+bikes_model1 <- lm(data = bikes, rentals ~ humidity + temperature + windspeed)
+summary(bikes_model1)
+```
+
+------------------------------------------------------------------------
+
+## Standardize data manually
+
+```{r}
+bikesForBeta <- bikes |> 
+  select(rentals, 
+         humidity, 
+         temperature, 
+         windspeed) |>
+  # Standardize each column
+  mutate(Zrentals = (rentals - mean(rentals)) / sd(rentals),
+         Zhumidity = (humidity - mean(humidity)) / sd(humidity),
+         Ztemperature = (temperature - mean(temperature)) / sd(temperature),
+         Zwindspeed = (windspeed - mean(windspeed)) / sd(windspeed)) |>
+  # Reorder columns so Z-scores are next to original data
+  select(rentals, 
+         Zrentals, 
+         humidity, 
+         Zhumidity, 
+         temperature, 
+         Ztemperature, 
+         windspeed, 
+         Zwindspeed) |> #reorder
+  round(3) 
+
+# Perform regression on standardized data
+modelBeta <- lm(data = bikesForBeta, Zrentals ~ Zhumidity + Ztemperature + Zwindspeed)
+
+# Round each value
+lapply(modelBeta$coefficients, round, digits = 3)
+
+#format(modelBeta, scientific = FALSE)
+```
+
+Answer: Temperature ($0.626 > 0.228 > 0.192$) has greatest influence on rentals
+
+Similar information as seen by its correlation:
+
+```{r}
+bikesForBeta |> 
+  select(humidity, temperature, windspeed, rentals) |> 
+  cor()
+
+```
+
+Similar conclusion based on *t* test statistics
+
+```{r}
+#Test statistics are in the third column of coefficients
+summary(bikes_model1)$coefficients[, 3]
+```
+
+------------------------------------------------------------------------
+
+## Standardize data with `scale()`
+
+```{r}
+bikesForBeta2 <- bikes |> 
+  select(rentals, humidity, temperature, windspeed) |> 
+  as.data.frame()
+
+bikesForBeta2 <- 
+  scale(bikesForBeta2) |> 
+  as.data.frame()
+
+modelBeta2 <- lm(data = bikesForBeta2, rentals ~ humidity + temperature + windspeed)
+
+lapply(modelBeta2$coefficients, round, digits = 3)
+#format(modelBeta2, scientific = FALSE)
+
+
+```
+
+------------------------------------------------------------------------
+
+## Standardize model with `lm.beta`
+
+```{r}
+library(lm.beta)
+```
+
+The function takes a *model* as an argument: `lm.beta(model)`
+
+Cleaner output
+
+```{r}
+lm.beta(bikes_model1)
+```
+
+```{r}
+summary(lm.beta(bikes_model1))
+
+# Notice the new "standardized" column
+```
+
+```{r}
+# Indexing a coefficient
+summary(lm.beta(bikes_model1))$coefficients[3, 2]
+```
+
+Symbol caution: Known as "beta" ($\beta$) coefficients, hence `lm.beta`
+
+-   Some refer to the *unstandardized* coefficients as $\beta_0$, $\beta_1$, ..., $\beta_k$
+
+-   $\beta$ used for the unknown slope of the population regression line
+
+-   $\beta$ comes up in the context of statistical power
+
+------------------------------------------------------------------------
+
+## Interpretation
+
+$$Y = β_0 + β_1 X_1 + β_2 X_2 + \epsilon$$If the standardized coefficients $β_1$ = 0.5 and $β_2$ = 1, we could conclude that X2 is twice as important as X1 in predicting Y...but...
+
+assuming that both X1 and X2 follow roughly the same distribution and their standard deviations are not that different.
+
+[Citation](https://www.analyticsvidhya.com/blog/2021/03/standardized-vs-unstandardized-regression-coefficient)
+
+------------------------------------------------------------------------
+
+## Standardized coefficients:
+
+-   allow for direct comparison of the relative importance of predictors measured on different scales
+
+-   provide a quick assessment of variable importance (beneficial during exploratory analysis and model building)
+
+-   uses the same scale, which can be helpful for non-technical audience in comparing predictors
+
+## Cautions
+
+-   The unitless nature can obscure the practical significance of predictors, especially when original units carry meaningful information (e.g., \$100 per registration vs. 0.2 SDs per registration)
+
+-   Making a prediction is more complicated (need to un-standardize)
+
+-   The variables should have the same distribution (normal, right-skewed, etc.) and similar standard deviations
+
+-   Standardized coefficients are influenced by the sample's variability, making them less generalizable across different datasets.
+
+-   Report both the original and the standardized coefficients
+
+------------------------------------------------------------------------
+
+## Further Discussion
+
+[The Shortcomings of Standardized Regression Coefficients](https://library.virginia.edu/data/articles/the-shortcomings-of-standardized-regression-coefficients)
+
+[Further discussion on pros/cons for standardized regression coefficients](https://en.wikipedia.org/wiki/Standardized_coefficient)
+
+------------------------------------------------------------------------
+
+# ---
+
+# Influential Point Analysis with Cook's D
+
+Not all "outliers" are "influential"
+
+"Influential point" - an (x, y) that has a large influence on the regression line coefficients and its standard error, adj r-squared, etc.
+
+```{r}
+someXs <- c(seq(1:10))
+someYs <- c(3, 7, 9, 40, 16, 18, 19, 24, 30, 29)
+
+plot(someXs, someYs, pch = 16, las = 1, main = "Outlier in Y Direction")
+abline(lm(someYs~someXs), col = "red")
+```
+
+High leverage: outlier in the x-direction
+
+```{r}
+someXs <- c(seq(1:10), 50)
+someYs <- c(3, 7, 9, 20, 16, 18, 19, 24, 30, 29, 20)
+
+plot(someXs, someYs, pch = 16, las = 1, main = "Outlier in X Direction (but not Y)")
+abline(lm(someYs~someXs), col = "red")
+
+# More "influential"
+```
+
+```{r}
+someXs <- c(seq(1:10), 50)
+someYs <- c(3, 7, 9, 20, 16, 18, 19, 24, 30, 29, 140)
+
+plot(someXs, someYs, pch = 16, las = 1, main = "Outlier in X & Y Directions, but in the Trend!")
+abline(lm(someYs~someXs), col = "red")
+```
+
+**Influential points**: points that substantially change either the equation of the regression line or one or more summary statistics (like $r$ or $r^2$)
+
+------------------------------------------------------------------------
+
+## How I can tell if a point is "influential"?
+
+1.  Do regression with and without it (manual approach)
+2.  Use Cook's distance (automatic approach)
+
+------------------------------------------------------------------------
+
+## Cook's Distance
+
+Cook's distance measures the effect of removing an observation from a model. If large value, then big effect on model coefficients and statistics
+
+$$Distance > \frac{4}{n-k-1}$$
+
+Different opinions about thresholds:
+
+-   Any D greater than
+
+    -   D \> 0.5 may be influential
+
+    -   D \> 1 quite likely influential
+
+    -   D \> $\frac{4}{n}$
+
+```{r}
+dim(bikes)
+#summary(bikes_model1)
+
+# Threshold
+4 / (dim(bikes)[1] - 3 - 1)
+```
+
+```{r}
+library(olsrr)
+ols_plot_cooksd_bar(bikes_model1)
+```
+
+```{r}
+ols_plot_cooksd_chart(bikes_model1)
+
+```
+
+------------------------------------------------------------------------
+
+## What's up with Row 69?
+
+```{r}
+bikes[69, c("date", "holiday", "rentals","humidity","windspeed","temperature")]
+
+summary(bikes[-69,c("rentals","humidity","windspeed","temperature")])
+
+
+```
+
+The rentals on March 10, 2011 was *much, much lower* what our model predicted:
+
+```{r}
+fit69 <- round(bikes_model1$fitted.values[69], 1)
+res69 <- round(bikes_model1$residuals[69], 1)
+
+cat(c("On March 10, 2011, there were", bikes$rentals[69], "rentals.\n"))
+cat(c("Our model predicted", fit69, "rentals.\n"))
+cat(c("The residual is", res69), "rentals.")
+```
+
+Possible data entry error? Another explanation?
+
+------------------------------------------------------------------------
+
+## Sort Cook's D values
+
+```{r}
+head(sort(cooks.distance(bikes_model1), decreasing = TRUE), 10) |> 
+  round(3)
+```
+
+```{r}
+# Calculate Cook's distance
+cooks_d <- cooks.distance(bikes_model1)
+
+# Identify outliers
+infpts <- unique(which(cooks_d > 0.005)) # use unique to fix duplicate issue
+infpts
+
+#rownames(bikes)[infpts]
+```
+
+------------------------------------------------------------------------
+
+## Dataframe with only outliers
+
+```{r}
+bikes[infpts,]
+```
+
+## Dataframe without outliers
+
+```{r}
+bikesNoIP <- bikes[-c(infpts), ]
+bikesNoIP
+```
+
+------------------------------------------------------------------------
+
+## Data retention
+
+```{r}
+nrow(bikesNoIP) / nrow(bikes)
+```
+
+```{r}
+bikes_model1 <- lm(data = bikes, rentals ~ humidity + temperature + windspeed)
+bikes_model2 <- lm(data = bikesNoIP, rentals ~ humidity + temperature + windspeed)
+
+summary(bikes_model1)
+summary(bikes_model2)
+```
+
+------------------------------------------------------------------------
+
+## Compare distribution with and without influential points
+
+Do the summary statistics change noticeably when removing the influential points?
+
+### Distribution of influential points only
+
+```{r}
+
+summary(bikes[infpts , c("rentals","humidity","windspeed","temperature")])
+
+```
+
+### Distribution without influential points
+
+```{r}
+
+summary(bikes[-infpts, c("rentals","humidity","windspeed","temperature")])
+
+```
+
+### Original distribution (with influential points)
+
+```{r}
+
+summary(bikes[ , c("rentals","humidity","windspeed","temperature")])
+```
+
+Conclusion:
+
+------------------------------------------------------------------------
+
+## Cautions
+
+-   Removing data is serious business
+
+-   Keep copies of original and new, with justifications
+
+-   Dig deeper into suspicious points (e.g., verify March 10, 2011 rentals)
+
+-   Consider a different Cook's D threshold
+
+```{r}
+# Original model using entire dataset
+plot(bikes_model1)
+
+# Model using dataset without Cook's D outliers
+plot(bikes_model2)
+```
+
+For more on Cook's distance, see [here](https://rpubs.com/DragonflyStats/Cooks-Distance) and [here](https://online.stat.psu.edu/stat462/node/173/).
+
+# ---
+
+# Multicollinearity & VIF
+
+Multicollinearity: condition in which two or more predictors in a regression model are highly correlated with one another and exhibit a strong linear relationship
+
+-   The coefficients might be poorly estimated, or inflated.
+-   The coefficients might have signs that don't make sense.
+-   The standard errors for these coefficients might be inflated.
+
+Low collinearity: \|r\| \< 0.5
+
+More info [here](https://www.jmp.com/en_us/statistics-knowledge-portal/what-is-multiple-regression/multicollinearity.html)
+
+------------------------------------------------------------------------
+
+## Examples
+
+Scenario 1: Predict blood pressure based on weight, height, and body-mass index (BMI), which are correlated to each other
+
+Scenario 2: Predict house price based on number of bedrooms, age of house, number of stories, square footage
+
+### Some fake data with multicollinearity
+
+```{r}
+# Set seed for reproducibility
+set.seed(1)
+
+# Number of observations
+n <- 100
+
+# Simulate correlated predictors
+x1 <- rnorm(n, mean = 50, sd = 10)      # Independent variable
+x2 <- x1 + rnorm(n, mean = 0, sd = 2)   # Highly correlated with x1
+x3 <- rnorm(n, mean = 50, sd = 5)       # No correlation
+x4 <- x1 + -x2 + rnorm(n, mean = 0, sd = 1)   # Highly correlated with x1 & x2
+y <- 5 + 2 * x1 - 1 * x2 + rnorm(n, mean = 0, sd = 5) # Dependent variable
+
+# Combine into a data frame
+data <- data.frame(y, x1, x2, x3, x4)
+
+# Correlation matrix
+cor_matrix <- cor(data[, c("y", "x1", "x2", "x3", "x4")])
+
+# Display the correlation matrix
+print("Correlation Matrix:")
+print(round(cor_matrix, 3))
+
+# Pairwise plot for visualization
+pairs(data[, c("y", "x1", "x2", "x3", "x4")], main = "Scatterplot Matrix")
+
+
+
+```
+
+------------------------------------------------------------------------
+
+## Option 1: Correlation Matrix
+
+Only works if 2 are correlated, not 3+
+
+```{r}
+# Original Data without Categorical Variables
+bikenumeric <- bikenumeric |> select(-realfeel)
+
+# Correlation matrix
+round(cor(bikenumeric), 2)
+```
+
+Conclusion:
+
+------------------------------------------------------------------------
+
+## Option 2: Variance Inflation Factor (VIF)
+
+A variance inflation factor (VIF) is a measure of the amount of multicollinearity in a regression model.
+
+$$
+VIF = \frac{1}{1-R^2_k} = \frac{1}{Tolerance}
+$$
+
+-   Independent variable used as dependent variable
+
+-   If `VIF > 5` and `Tolerance < 0.2` , multicollinearity is present and should be addressed (`VIF > 10` very serious)
+
+-   Tolerance: the proportion of variance in a predictor variable not explained by other predictor variables
+
+    -   Tolerance 0.88 vs. 0.05
+
+For more on VIF, see [here](https://www.statology.org/variance-inflation-factor-r/)
+
+### Compute VIF
+
+```{r}
+library(car)
+
+# Mult Reg model predicting rentals from humidity, temperature, and windspeed
+vif(bikes_model1)
+```
+
+```{r}
+library(olsrr)
+
+#VIF & Tolerance
+ols_vif_tol(bikes_model1)
+```
+
+From our earlier multicollinearity fake data:
+
+```{r}
+fake_model <- lm(y ~ x1 + x2 + x3 + x4)
+print("VIF:")
+vif(fake_model)
+
+print("Correlation Matrix:")
+round(cor_matrix, 2)
+
+```
+
+Notice that the correlation matrix didn't detect the multicollinearity of x4 (it's collinear with x1 & x2), but VIF does
+
+------------------------------------------------------------------------
+
+### What if VIF (or tolerance) does indicate multicollinearity?
+
+1.  Remove one of the problematic variables from the model
+
+-   Pick square footage, number of bedrooms or number of stories, not all three
+
+```{r}
+# Remove x2
+fake_model <- lm(y ~ x1 + x3 + x4)
+print("Remove x2:")
+vif(fake_model)
+
+```
+
+Notice removing x2 helps x4, since x4 was collinear with x1 & x2
+
+2.  Combine collinear predictors into a single predictor variable
+
+-   Combine stories and square footage into one variable (i.e., sqft per story)
+
+3.  There are other options, such as Principal Component Analysis (PCA) or a regularization techniques like LASSO
+
+------------------------------------------------------------------------
+
+# ---
+
+# Polynomial Regression
+
+The main assumption in linear regression is that the relationship between the predictors and the response is *linear*. That's not always the case.
+
+One approach: Use a transformation (like logarithmic transformation) to make the data follow a linear pattern.
+
+Another approach: Use a nonlinear association
+
+-   Use `geom_smooth` for assistance
+
+```{r}
+# Humidity
+bikesNoIP |> ggplot() +
+  aes(x = humidity, y = rentals) +
+  geom_point() +
+  geom_smooth(method = "loess", formula = "y ~ x", se = FALSE) 
+
+# Windspeed
+bikesNoIP |> ggplot() +
+  aes(x = windspeed, y = rentals) +
+  geom_point() +
+  geom_smooth(method = "loess", formula = "y ~ x", se = FALSE)
+
+# Temperature
+bikesNoIP |> ggplot() +
+  aes(x = temperature, y = rentals) +
+  geom_point() +
+  geom_smooth(method = "loess", formula = "y ~ x", se = FALSE)
+```
+
+------------------------------------------------------------------------
+
+## Polynomial Regression
+
+Extend our model to accommodate nonlinear relationships
+
+The curvature seen above seems to indicate a quadratic relationship ($y = x^2$), so we'll square each of our predictors:
+
+```{r}
+bikesNoIP <- bikesNoIP %>%
+  mutate(humidity2 = humidity^2) %>%
+  mutate(windspeed2 = windspeed^2) %>%
+  mutate (temperature2 = temperature^2)
+
+bikesNoIP
+
+```
+
+------------------------------------------------------------------------
+
+## New Model with transformed predictors
+
+Models 1 & 2
+
+```{r}
+# Using only temp
+summary(bikes_model1)$adj.r.squared
+
+#Using temp, humidity, windspeed
+summary(bikes_model2)$adj.r.squared
+
+```
+
+```{r}
+bikes_model3 <- 
+  lm(data = bikesNoIP,
+     rentals ~ humidity + windspeed + temperature + humidity2 + windspeed2 + temperature2)
+
+summary(bikes_model3)
+
+# Note non-significant p-values
+# Note new adj R^2
+```
+
+------------------------------------------------------------------------
+
+## Remove least significant predictor
+
+"Backwards Elimination"
+
+Least significant: windspeed2
+
+```{r}
+bikes_model4 <- lm(data = bikesNoIP,
+                   rentals ~ humidity + windspeed + temperature + humidity2 + temperature2)
+
+summary(bikes_model4)
+```
+
+Diagnostics: Compare residual standard error and adjusted R-squared for both models
+
+```{r}
+# Calculate VIF and tolerance
+vif(bikes_model4)
+```
+
+If the model still performs well and generalizes well on unseen data (i.e., the test set), you may not need to remove multicollinearity.
+
+```{r}
+bikes_model5 <- lm(data = bikesNoIP,
+                   rentals ~ windspeed + temperature + humidity2 + temperature2)
+
+summary(bikes_model5)$adj.r.squared
+1 / vif(bikes_model5)
+```
+
+# ---
+
+# Transforming categorical values
+
+Recall we converted character data into factor data in earlier video
+
+Regression: Predict a quantitative variable with a categorical or quantitative predictor
+
+## Why should we transform?
+
+-   Reason 1
+
+Describe the individual in the first row, particularly the first five columns.
+
+```{r}
+bikesNoIP[1, c("date", "season", "holiday", "weekday", "weather")]
+```
+
+-   Reason 2
+
+```{r}
+summary(lm(data = bikesNoIP, rentals ~ humidity + windspeed + temperature + humidity2 + temperature2 + season + holiday + weekday + weather))
+
+
+```
+
+Note: R-sq(adj) increased to 0.6314
+
+------------------------------------------------------------------------
+
+## Transformation
+
+```{r}
+bikesNoIP
+```
+
+```{r}
+# Store categorical variables together
+bikecat <- bikesNoIP %>% 
+  select(c(season, holiday, weekday, weather)) 
+
+bikecat
+```
+
+```{r}
+summary(bikecat)
+```
+
+------------------------------------------------------------------------
+
+## Using `case_when()`
+
+```{r}
+bikesClean <- bikesNoIP %>%
+  mutate(
+    season = case_when(
+      season == "1" ~ "Winter",
+      season == "2" ~ "Spring",
+      season == "3" ~ "Summer",
+      season == "4" ~ "Fall",
+      .default = season  # Retain original value if not matched
+    ),
+    holiday = case_when(
+      holiday == "0" ~ "No",
+      holiday == "1" ~ "Yes",
+      .default = holiday
+    ),
+    weekday = case_when(
+      weekday == "0" ~ "Sunday",
+      weekday == "1" ~ "Monday",
+      weekday == "2" ~ "Tuesday",
+      weekday == "3" ~ "Wednesday",
+      weekday == "4" ~ "Thursday",
+      weekday == "5" ~ "Friday",
+      weekday == "6" ~ "Saturday",
+      .default = weekday
+    ),
+    weather = case_when(
+      weather == "1" ~ "Clear",
+      weather == "2" ~ "Light precipitation",
+      weather == "3" ~ "Heavy precipitation",
+      .default = weather
+    )
+  )
+
+bikesClean
+```
+
+------------------------------------------------------------------------
+
+------------------------------------------------------------------------
+
+Now we have understandable values...
+
+But how do we remove one season but not all of them?
+
+```{r}
+summary(lm(data = bikesClean, rentals ~ humidity + weekday + holiday + temperature + humidity2 + temperature2 + season + realfeel)) 
+```
+
+------------------------------------------------------------------------
+
+## Dummy Encoding Manually
+
+"One-Hot Encoding"
+
+```{r}
+bikesClean |> mutate(Winter = if_else(season == "Winter", 1, 0)) |>
+  mutate(Spring = if_else(season == "Spring", 1, 0)) |>
+  mutate(Summer = if_else(season == "Summer", 1, 0)) |>
+  mutate(Fall = if_else(season == "Fall", 1, 0))
+
+```
+
+## Dummy Encoding Quickly
+
+```{r}
+# Install the required package
+# install.packages("fastDummies")
+ 
+# Load the library
+library(fastDummies, quietly = TRUE)
+```
+
+```{r}
+### No need to identify columns given the select_columns default
+#catColumns <- c("season, holiday, weekday, weather")
+
+# Create dummy variable
+bikesCleanEncoded <- fastDummies::dummy_cols(bikesClean, 
+                   #select_columns = catColumns, 
+                   remove_first_dummy = TRUE)
+ 
+
+# From documentation: select_columns = Vector of column names that you want to create dummy variables from. If NULL (default), uses all character and factor columns.
+
+# Remove original categorical variables to avoid redundancy & multicollinearity
+bikesCleanEncoded <- bikesCleanEncoded |> 
+  select(-c(season, 
+            holiday, 
+            weekday, 
+            weather))
+
+bikesCleanEncoded
+
+```
+
+From `?dummy_cols` documentation on `remove_first_dummy`:
+
+Removes the first dummy of every variable such that only $n-1$ dummies remain. This avoids *multicollinearity* issues in models.
+
+"the dummy variable trap"
+
+If you run `lm()` and have `NAs` as coefficients, you likely fell into the dummy variable trap (singularity)
+
+```{r}
+# We have a lot of predictors now...the beauty of "dot"
+bikes_model6 <- lm(data = bikesCleanEncoded, rentals ~ .)
+
+summary(bikes_model6)
+```
+
+```{r}
+vif(bikes_model6)
+```
+
+## Final Consideration
+
+If you have both numerical and one-hot encoded variables, consider scaling numerical predictors for comparability.
+
+-   Standardization (Z-score Scaling)
+
+-   Normalization (Min-Max Scaling)
+
+# ---
+
+# Working with Dates
+
+Knowing the month or year may assist in exploring bike rentals, but currently the data set has `date` in one column
+
+```{r}
+bikesNoIP |> 
+  select(date) |> 
+  pull() |>
+  head(5)
+```
+
+## Convert date to day-month-year
+
+```{r}
+#install.packages("lubridate")
+library(lubridate, quietly = TRUE)
+
+```
+
+```{r}
+bikesCleanEncoded2 <- bikesCleanEncoded %>% 
+  mutate(
+    year = year(date),
+    month = month(date),
+    day = day(date)
+  )
+bikesCleanEncoded2 |> select(date, day, month, year)
+```
+
++------------+---------+---------+---------+
+| date       | day     | month   | year    |
+|            |         |         |         |
+| \<date\>   | \<int\> | \<dbl\> | \<dbl\> |
++===========:+========:+========:+========:+
+| 2011-01-01 | 1       | 1       | 2011    |
++------------+---------+---------+---------+
+| 2011-01-02 | 2       | 1       | 2011    |
++------------+---------+---------+---------+
+| 2011-01-03 | 3       | 1       | 2011    |
++------------+---------+---------+---------+
+| 2011-01-04 | 4       | 1       | 2011    |
++------------+---------+---------+---------+
+
+## Convert to factors
+
+```{r}
+bikesCleanEncoded2 <- bikesCleanEncoded %>% 
+  mutate(
+    year = as.factor(year(date)),
+    month = as.factor(month(date)),
+    day = day(date)  # Keep numeric since it's sequential (unlikely to group by day)
+  )
+
+bikesCleanEncoded2 |> select(date, day, month, year)
+```
+
+------------------------------------------------------------------------
+
+## Put the date back up front
+
+```{r}
+bikesCleanEncoded2 <- bikesCleanEncoded2 |>
+  select(-date) |> # remove redundant date column
+  select(month, day, year, everything()) # Move day, month, year to front
+
+bikesCleanEncoded2
+```
+
+We might consider one-hot encoding month and year.
+
+------------------------------------------------------------------------
+
+```{r}
+bikes_model7 <- lm(data = bikesCleanEncoded2, rentals ~ .)
+
+summary(bikes_model7)
+```
+
+R-sq(adj) = 0.8694
+
+------------------------------------------------------------------------
+
+## GVIF
+
+```{r}
+vif(bikes_model7)
+```
+
+`GVIF` = Generalized Variance Inflation Factor: for handling categorical variables with multiple levels
+
+`GVIF^(1/(2*Df))` = Adjusted GVIF to compare quantitative and categorical variables
+
+`GVIF^(1/(2*Df)) > 2` suggests potential multicollinearity
+
+See `?vif` documentation for more info.
+
+# ---
+
+# Considering Interactions between Variables
+
+-   Response variable and each predictor is independent of the value of other predictors
+
+-   Multicollinearity: 2+ predictors associated with each other
+
+-   Sometimes two variables have a *combined effect* on the response
+
+------------------------------------------------------------------------
+
+## Interaction Examples
+
+In complex systems, multiple factors influence each other and the response variable simultaneously.
+
+-   Exercise or diet to lower cholesterol levels?
+
+-   Medication or lifestyle to improve blood pressure? (also, interactions with medications)
+
+-   Training or experience to increase productivity?
+
+Summary: the combined effect of two variables may be greater than the sum of their individual effects.
+
+------------------------------------------------------------------------
+
+## Interactions in R
+
+It seems reasonable to believe that if both the overall weather condition worsened *and* the wind speed increased, that would have a greater effect on bicycle rentals than if either wind speed alone increased or the weather condition alone worsened.
+
+`*` operator for interaction effect (shows as a `:` in output)
+
+```{r}
+# I will use the bikesClean instead of the encoded data frame to simplify the output for instructional purposes
+
+model_NoInteraction <- lm(data = bikesClean, 
+           rentals ~ windspeed + weather)
+summary(model_NoInteraction)
+```
+
+```{r}
+# Include wind speed and weather interaction
+
+model_interaction <- lm(data = bikesClean, 
+           rentals ~ windspeed + weather + windspeed * weather)
+
+summary(model_interaction)
+
+# Short cut:
+# lm(data = bikesClean, rentals ~ windspeed * weather)
+```
+
+$$
+\widehat{rentals} = 5901.67 - 132.20*windspeed - 1878.13*weatherHeavyPrecipitation - 685.78*weatherLightPrecipitation - 58.10*windspeed*weatherHeavyPrecipitation - 18.04*windspeed*weatherLightPrecipitation
+$$
+
+------------------------------------------------------------------------
+
+Use the model to predict the number of bike rentals for a 10mph wind speed on a clear day.
+
+$$
+\widehat{rentals} = 5901.67 - 132.20*(10) - 1878.13*(0) - 685.78*(0) - 58.10*(10)*(0) - 18.04*(10)*(0) \\
+\widehat{rentals} = 4579.67
+$$
+
+```{r}
+# Store regression coefficients
+b0 <- model_interaction$coefficients[1] # intercept
+b1 <- model_interaction$coefficients[2] # windspeed
+b2 <- model_interaction$coefficients[3] # heavy rain
+b3 <- model_interaction$coefficients[4] # light rain
+b4 <- model_interaction$coefficients[5] # interaction: wind + heavy rain
+b5 <- model_interaction$coefficients[6] # interaction: wind + light rain
+
+# Heavy wind but clear skies
+windspeed <- 10
+weatherLightPrecipitation <- 0
+weatherHeavyPrecipitation <- 0
+
+cat("Heavy wind, clear skies:", b0 + b1*windspeed + b2*weatherHeavyPrecipitation + b3*weatherLightPrecipitation + b4*windspeed*weatherHeavyPrecipitation + b5*windspeed*weatherHeavyPrecipitation, " rentals")
+
+# Light wind, light rain
+windspeed <- 10
+weatherLightPrecipitation <- 1
+weatherHeavyPrecipitation <- 0
+
+cat("\nHeavy wind, light rain:", b0 + b1*windspeed + b2*weatherHeavyPrecipitation + b3*weatherLightPrecipitation + b4*windspeed*weatherHeavyPrecipitation + b5*windspeed*weatherHeavyPrecipitation, " rentals")
+
+# Heavy wind and lots of rain
+windspeed <- 10
+weatherLightPrecipitation <- 0
+weatherHeavyPrecipitation <- 1
+
+cat("\nHeavy wind, lots of rain:", b0 + b1*windspeed + b2*weatherHeavyPrecipitation + b3*weatherLightPrecipitation + b4*windspeed*weatherHeavyPrecipitation + b5*windspeed*weatherHeavyPrecipitation, " rentals")
+
+
+```
+
+```{r}
+# Light wind but clear skies
+windspeed <- 1
+weatherLightPrecipitation <- 0
+weatherHeavyPrecipitation <- 0
+
+cat("Light wind, clear skies:", b0 + b1*windspeed + b2*weatherHeavyPrecipitation + b3*weatherLightPrecipitation + b4*windspeed*weatherHeavyPrecipitation + b5*windspeed*weatherHeavyPrecipitation, " rentals")
+
+# Light wind, light rain
+windspeed <- 1
+weatherLightPrecipitation <- 1
+weatherHeavyPrecipitation <- 0
+
+cat("\nLight wind, light rain:", b0 + b1*windspeed + b2*weatherHeavyPrecipitation + b3*weatherLightPrecipitation + b4*windspeed*weatherHeavyPrecipitation + b5*windspeed*weatherHeavyPrecipitation, " rentals")
+
+# Light wind and lots of rain
+windspeed <- 1
+weatherLightPrecipitation <- 0
+weatherHeavyPrecipitation <- 1
+
+cat("\nLight wind, lots of rain:", b0 + b1*windspeed + b2*weatherHeavyPrecipitation + b3*weatherLightPrecipitation + b4*windspeed*weatherHeavyPrecipitation + b5*windspeed*weatherHeavyPrecipitation, " rentals")
+
+
+```
+
+Note: Using `predict()` or a custom function would have been more efficient here!
+
+------------------------------------------------------------------------
+
+More on [interaction effects](https://statisticsbyjim.com/regression/interaction-effects/)
+
+[Nice visual](https://courses.washington.edu/smartpsy/interactions.htm) on determining interactions with line plots
+
+[Interactions with ANOVA](https://pages.uoregon.edu/stevensj/interaction.pdf)
+
+# ---
+
+# ------------------------------------
+
+# ---
+
+# Variable Selection: Forward Selection
+
+Signal vs. Noise
+
+Variable selection: Process to identify the best predictors for our model
+
+Which model is "best" depends on your chosen metric: adjusted R-squared, p-values, AIC, etc.
+
+**All subset regression**: computationally expensive; not feasible for large data with many variables
+
+-   10 predictors would have $2^{10}$ = 1,024 unique models
+
+-   $2^{20}$=1,048,576
+
+[More about model selection from LSR](https://learningstatisticswithr.com/book/regression.html#modelselreg)
+
+------------------------------------------------------------------------
+
+## Forward selection
+
+1.  Do simple linear regression with different predictors; select best predictor
+2.  Now do multiple linear regression with two predictors (the one chosen above and vary the second option); pick the two variables that are best
+3.  Repeat with 3 variables
+4.  Repeat with 4 variables
+5.  Stopping rule
+
+------------------------------------------------------------------------
+
+### Forward Selection Manually
+
+```{r}
+# First Round
+
+summary(lm(data = bikesCleanEncoded, rentals ~ humidity))$r.squared
+
+summary(lm(data = bikesCleanEncoded, rentals ~ temperature))$r.squared
+
+summary(lm(data = bikesCleanEncoded, rentals ~ windspeed))$r.squared
+
+summary(lm(data = bikesCleanEncoded, rentals ~ season_Summer))$r.squared
+
+
+```
+
+```{r}
+# Second round
+
+summary(lm(data = bikesCleanEncoded, rentals ~ temperature + humidity))$adj.r.squared
+
+summary(lm(data = bikesCleanEncoded, rentals ~ temperature + windspeed))$adj.r.squared
+
+```
+
+------------------------------------------------------------------------
+
+### Formula Selection Automatically
+
+-   By default, `step()` minimizes **AIC** (Akaike Information Criterion).
+
+-   AIC balances goodness-of-fit and model complexity, preferring simpler models that explain the data well.
+
+```{r}
+# Create an empty model (no predictors)
+null_model <- lm(data = bikesCleanEncoded, rentals ~ 1)
+
+# Create a full model (all predictors)
+full_model <- lm(data = bikesCleanEncoded, rentals ~ .)
+
+# Perform forward selection
+forward_model <- step(null_model, 
+                      scope = list(lower = null_model, upper = full_model), 
+                      direction = "forward")
+
+# AIC = 9369.15
+```
+
+------------------------------------------------------------------------
+
+### Change Stopping Criterion
+
+BIC
+
+-   Bayesian Information Criterion
+
+-   penalizes complexity more heavily than AIC
+
+```{r}
+bikesN <- nrow(bikesCleanEncoded)
+
+forward_model <- step(null_model, 
+                      scope = list(lower = null_model, upper = full_model), 
+                      direction = "forward", 
+                      k = log(bikesN))
+
+# AIC (BIC) = 9429.44
+```
+
+#### Multicollinearity
+
+Forward selection does not account for multicollinearity between predictors!
+
+That is, a highly correlated variable might be added to the model, even though another similar variable is already included, leading to redundancy.
+
+------------------------------------------------------------------------
+
+# ---
+
+# Backward Selection
+
+Create model with all the predictors, and remove the least-significant one at a time, based on the p-value
+
+Repeat until you meet your stopping condition
+
+### Backward Selection Manually
+
+```{r}
+bikes_model6_bw0 <- lm(data = bikesCleanEncoded2, rentals ~ .)
+
+summary(bikes_model6_bw0)
+```
+
+```{r}
+### Error: we still need to one-hot encode month if we want to move a particular month
+
+#lm(rentals ~ . -month4, data = bikesCleanEncoded2)
+
+
+```
+
+------------------------------------------------------------------------
+
+### Backward Selection Automatically
+
+```{r}
+# Fit an initial model with all predictors
+initial_model <- lm(rentals ~ ., data = bikesCleanEncoded2)
+
+# Perform backward selection
+backward_model <- step(initial_model, direction = "backward")
+
+# View the summary of the final model
+summary(backward_model)
+```
+
+# ---
+
+# Stepwise & Hierarchical Selection
+
+## Stepwise (Mixed) selection
+
+Like forward selection: adds predictors
+
+Like backward selection: removes predictors
+
+```{r}
+modelAll <- lm(data = bikesCleanEncoded2, rentals ~ .)
+
+step(modelAll, direction = "both")
+```
+
+------------------------------------------------------------------------
+
+### OLS Step Functions
+
+See documentation!
+
+`ols_step_both_p`
+
+`ols_step_both_aic`
+
+`ols_step_both_r2`
+
+`ols_step_both_adj_r2`
+
+-   "Step"
+
+-   "Both" (or backward or forward)
+
+-   \[metric\]
+
+```{r}
+modelAll <- lm(data = bikesCleanEncoded, rentals ~ .)
+
+ols_step_both_p(model = modelAll, 
+                 p_enter = 0.2,      # pent
+                 p_remove = 0.01,    # prem
+                 progress = FALSE,
+                 details = FALSE)
+
+
+# p_enter = p value; variables with p value less than p_enter will enter into the model.
+
+# p_remove = p value; variables with p more than p_remove will be removed from the model.
+
+# details = FALSE suppresses the detailed output, showing only the final model after the selection process.
+```
+
+Note Added/Removed Column
+
+Caution: "Beta" is not a standardized regression coefficient
+
+Note: The `ols_step_` functions from the `olsrr` package do not store the updated model automatically. You need to explicitly **assign** the result to a new object if you want to keep it.
+
+------------------------------------------------------------------------
+
+## Hierarchical Regression
+
+Method for adding or removing predictors in a way that respects the theoretical or conceptual structure of the data
+
+Unlike forward, backward, or stepwise selection, which can treat predictors independently, hierarchical selection is often based on the idea that some predictors should be entered into the model before others, based on their importance or theoretical relationships.
+
+------------------------------------------------------------------------
+
+### Example
+
+Suppose you want to predict job performance at a company.
+
+-   Step 1: Fit model with control variables like age and education level
+
+-   Step 2: Add job-related variables, e.g, now include experience and skills
+
+-   Step 3: Add interaction term, e.g., now include age:experience
+
+------------------------------------------------------------------------
+
+## Summary: Variable Selection Methods
+
+A **parsimonious model** is a model that:
+
+-   explains the data as simply and effectively as possible
+
+-   uses the fewest number of predictor variables while still capturing the underlying patterns in the data
+
+Occam's Razor: all else being equal, the simplest one is preferable
+
+Simplicity, Efficiency, Interpretability, Generalizability without overfitting
+
+------------------------------------------------------------------------
+
+| **Method** | **Adds Predictors** | **Removes Predictors** | **Based on Theory?** | **Computational Cost** | **Risk of Overfitting** |
+|----|----|----|----|----|----|
+| Forward Selection | Yes | No | No | Low | Moderate |
+| Backward Elimination | No | Yes | No | High | Low to Moderate |
+| Stepwise Selection | Yes | Yes | No | Moderate | Moderate |
+| Hierarchical Regression | Yes | No | Yes | Low to Moderate | Low |
+
+# ---
+
+# Evaluating Performance
+
+## Training vs. Test Sets
+
+How would the model perform on unseen data?
+
+Overfitting - model memorizes data at hand, rather than understand patterns (the signal)
+
+-   **Training Set**: data to train a model; helps the model learn patterns and relationships in the data.
+
+-   **Test Set**: data reserved to evaluate the model's performance *on unseen data*; does model generalize well?
+
+-   (Validation, Holdout Sets)
+
+What does this tell us? Training set: $r^2 = 0.95$ and Test set: $r^2 = 0.40$
+
+This course: 80-20 split
+
+70-15-15
+
+80-10-10
+
+Unless you have a small data set...
+
+------------------------------------------------------------------------
+
+## Splitting Data in R
+
+```{r}
+set.seed(1)  # For reproducibility
+
+# Number of observations in dataset
+n <- dim(bikes)[1]
+
+# Split data with 80% training
+train_indices <- sample(1:n, size = 0.8 * n)
+
+# Create training set and test set
+train_set <- bikes[train_indices, ]
+test_set <- bikes[-train_indices, ]
+
+# Check sizes
+cat("Training set size:", nrow(train_set), "\n")
+cat("Test set size:", nrow(test_set), "\n")
+cat("Training set size (%):", nrow(train_set) / n, "\n")
+cat("Test set size (%):", nrow(test_set) / n, "\n")
+```
+
+Libraries have custom functions to perform this split, such as `caret::createDataPartition()`
+
+------------------------------------------------------------------------
+
+## Step-by-Step
+
+### 1) Split the data
+
+------------------------------------------------------------------------
+
+### 2) Build Model on training data set
+
+```{r}
+temp_model_training <- lm(data = train_set, rentals ~ temperature)
+summary(temp_model_training)$r.squared
+```
+
+------------------------------------------------------------------------
+
+### 3) Use Model to Make Predictions on Unseen Data (Test Set)
+
+```{r}
+predictions <- predict(temp_model_training, newdata = test_set)
+```
+
+------------------------------------------------------------------------
+
+### 4) Evaluate the Model with Chosen Metric
+
+Other steps: tuning the model, cross validation, etc.
+
+Be careful that the dimensions and columns are the same
+
+```{r}
+# Calculate R-squared for the test set
+ss_total <- sum((test_set$rentals - mean(test_set$rentals))^2)
+ss_residual <- sum((test_set$rentals - predictions)^2)
+r_squared <- 1 - (ss_residual / ss_total)
+cat("R-squared:", r_squared, "\n")
+```
+
+```{r}
+plot(predictions, test_set$rentals, 
+     pch = 16, 
+     las = 1, 
+     xlab = "Predictions", 
+     ylab = "Rentals", main = "Test Set")
+```
+
+```{r}
+r_squared <- cor(test_set$rentals, predictions)^2
+cat("R-squared:", r_squared, "\n")
+```
+
+```{r}
+# Install yardstick package if needed
+if (!require("yardstick")) install.packages("yardstick")
+library(yardstick)
+
+# Create a data frame of actual and predicted values
+results <- data.frame(
+  truth = test_set$rentals,
+  prediction = predictions
+)
+
+# Calculate R-squared
+rsq(results, truth = truth, estimate = prediction)
+```
+
+------------------------------------------------------------------------
+
+## Should I do data cleaning before or after I split the data?
+
+Things you can clean *before* splitting:
+
+-   fixing column names
+
+-   removing duplicate rows
+
+-   correcting obvious data-entry errors
+
+After split: perform same cleaning steps on training & test sets (clear, commented code & automation is key)
+
+Improper cleaning before splitting? Overly optimistic performance estimates due to **data leakage** (info from test set influences training)
+
+------------------------------------------------------------------------
+
+This material is for enrolled students' academic use only and protected under U.S. Copyright Laws. This content must not be shared outside the confines of this course, in line with Eastern University's academic integrity policies. Unauthorized reproduction, distribution, or transmission of this material, including but not limited to posting on third-party platforms like GitHub, is strictly prohibited and may lead to disciplinary action. You may not alter or remove any copyright or other notice from copies of any content taken from BrightSpace or Eastern University's website. © Copyright Notice 2024, Eastern University - All Rights Reserved

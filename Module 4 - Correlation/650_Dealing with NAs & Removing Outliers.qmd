@@ -1,0 +1,320 @@
+---
+title: "Dealing with NAs and Removing Outliers"
+output: html_notebook
+author: Jeff Eicher, Jr.
+comment: For use in 'DTSC-650' only
+---
+
+# VIDEO: Dealing with NAs
+
+## Load libraries
+
+```{r}
+library(tidyverse)
+# ggplot2, dplyr, readr
+```
+
+## Load the data
+
+Download the "NCBirths2004.csv" from Brightspace and save it in the same folder as this .qmd file.
+
+You can use `list.files()` to make sure the file is in your working directory.
+
+```{r}
+nc_births <- read_csv("NCBirths2004.csv", show_col_types = FALSE)
+```
+
+## Quick look at data
+
+```{r}
+dplyr::glimpse(nc_births)
+
+### Same as:
+# glimpse(nc_births)
+```
+
+We plan to look at the Weight column: the weights of births of babies born in North Carolina (NC) in 2004
+
+## Counting NAs
+
+```{r}
+sum(is.na(nc_births$Weight)) # no NAs in Weight column
+
+sum(is.na(nc_births)) # no NAs anywhere!
+```
+
+```{r}
+summary(nc_births) # No NAs shown
+```
+
+This data set doesn't have any NAs, so let's create some NA's for illustration purposes (I use `_ill` for illustration).
+
+I don't want to mess with the original data set, so I'll make a copy:
+
+```{r}
+nc_births_ill <- nc_births   # make an copy of df
+```
+
+### Create some NAs in data set
+
+```{r}
+# first row is now entirely of NAs
+nc_births_ill[1, ] <- NA     
+
+# the second row: single NA in Tobacco
+nc_births_ill[2, "Tobacco"] <- NA    
+
+# the third row: single NA in Weight
+nc_births_ill[3, "Weight"] <- NA    
+
+# check out the NA's
+head(nc_births_ill, 5)       
+```
+
+See newly-added NAs with summary()
+
+```{r}
+summary(nc_births_ill)
+```
+
+## Dropping NAs with `drop_na()`
+
+-   useful but dangerous
+
+-   very quick & efficient
+
+-   ...but you could lose a lot of valuable information and not realize it!
+
+```{r}
+drop_na(nc_births_ill)
+
+# We dropped three rows:
+# - the first row full of NAs
+# - an entire row with a single NA in Weight
+# - an entire row with a single NA in a variable we're not interested in!
+
+```
+
+### An extreme case and drop_na()
+
+```{r}
+nc_births_ill[, "Tobacco"] <- NA # Tobacco column now has all NAs
+
+nc_births_ill[1:5, "Gestation"] <- NA # First 5 rows have NA in Gestation column
+
+head(nc_births_ill, 20)
+
+### Note there are only two NAs in the Weight column
+```
+
+#### Worst case scenario with drop_na()!
+
+```{r}
+### Any row (with an NA in any column) will be dropped
+drop_na(nc_births_ill)
+```
+
+Moral of the story: Be careful to `drop_na` from the entire data set without thinking and analyzing what you'll lose. It's good a idea to at least check the dimensions of the before-and-after `drop_na`.
+
+## Using drop_na() wisely
+
+It's much safer to "drop_na" only of the column or columns you're interested to investigate:
+
+```{r}
+nc_births_ill |>
+  select(Weight, Gestation) |>
+  drop_na()
+```
+
+## Another option: impute rather than drop
+
+We could replace ("impute") all the NAs of a quantitative variable with the median (or mean) of that variable.
+
+This process is called "median imputation" or "mean imputation".
+
+As long as the distribution of the variable doesn't change dramatically, this is an acceptable practice. We could use `summary()` to compare before and after the imputation.
+
+```{r}
+nc_births_ill |>
+  mutate(Weight = ifelse(
+                        is.na(Weight), 
+                        median(Weight, na.rm = TRUE), # median imputation
+                        Weight
+                        )
+         )
+
+# Updates the first & third row NA with the median of the column
+```
+
+When calculating summary statistics like the mean, standard deviation or quartiles, we can still use `na.rm` argument to ignore the NAs, but the NAs are still actually present in the data set.
+
+It's better practice to remove or impute the NAs before visualizing and summarizing.
+
+------------------------------------------------------------------------
+
+# VIDEO: Removing Outliers with the 1.5IQR Rule
+
+```{r}
+nc_births <- read_csv("NCBirths2004.csv", show_col_types = FALSE)
+```
+
+## Numerical summaries of the variable of interest: weight
+
+```{r}
+summary(nc_births$Weight) # 5-number summary plus the mean
+
+length(nc_births$Weight) # 1009 observations
+
+nrow(nc_births)
+
+```
+
+Half of NC baby births in 2004 were more than 3430 grams (7.6 pounds)
+
+Since the mean and median are *roughly* equal, we have some evidence that the distribution of weights are roughly symmetric (yet-to-be-determined if "normally distributed").
+
+### Measures of Variability
+
+```{r}
+IQR(nc_births$Weight)
+
+sd(nc_births$Weight)
+```
+
+The range of the middle 50% of weights is 652 grams.
+
+On average, a NC baby weight in 2004 is 487.736 grams away from the average weight of 3448 g.
+
+## Visualize the variable of interest
+
+```{r}
+nc_births |>
+  ggplot(aes(x = Weight)) +
+  geom_boxplot() 
+```
+
+Depending on your analysis and statistical test, you may consider removing the outliers from one or more of the quantitative variables of interest.
+
+-   Outliers can often represent measurement errors and can safely be removed.
+
+-   Certain machine learning algorithms, for instance, perform better if outliers are removed.
+
+-   Certain statistical inference procedures (confidence intervals & significance tests) require us to remove outliers for reliable results
+
+-   Other times, however, we may be interested in the outliers themselves ("anomaly detection"). For example, is there some relationship among the high outliers that we could predict these babies would have extreme values in weight?
+
+------------------------------------------------------------------------
+
+## The Formula
+
+Boxplots count any observation that is more than 1.5(IQR) away from the 1st or the 3rd quartile as an "outlier".
+
+We use the interquartile range (IQR) in the formula, along with the first and third quartiles.
+
+$$
+\mbox{High Outlier} > Q3 + 1.5(IQR)
+$$
+
+$$
+\mbox{Low Outlier} < Q1 - 1.5(IQR)
+$$
+
+The 1.5 is just a benchmark; there's no mathematical reason for it.
+
+```{r}
+
+# Q3 + 1.5(IQR)
+upper_fence <- quantile(nc_births$Weight, 0.75) + (1.5 * IQR(nc_births$Weight))
+
+# Q1 - 1.5(IQR)
+lower_fence <- quantile(nc_births$Weight, 0.25) - (1.5 * IQR(nc_births$Weight))
+
+nc_births_iqr_no_out <- nc_births |> 
+  filter(
+    Weight >= lower_fence,
+    Weight <= upper_fence
+  )
+
+nc_births_iqr_no_out
+```
+
+### Boxplot after Outliers Removed (1.5IQR rule)
+
+```{r}
+nc_births_iqr_no_out |>
+  ggplot(aes(x = Weight)) +
+  geom_boxplot()
+
+# No more outliers!
+# Roughly symmetric shape
+```
+
+```{r}
+nrow(nc_births_iqr_no_out)
+
+# 1009 - 1000 = 9 outliers removed
+```
+
+------------------------------------------------------------------------
+
+# VIDEO: Removing Outliers with the 3SD Rule
+
+Other than the 1.5(IQR) rule, there are other rules to determine if a value of a *quantitative* variable is an outlier, like the 2SD or 3SD rules. We'll use the 3SD rule in this course.
+
+For a variable that is approximately normally distributed:
+
+-   roughly 99.7% of observations are within 3 standard deviations of the mean
+
+This means that 0.3% (0.003) of observations are farther than 3 SDs from the mean.
+
+```{r}
+# Any value more than 3 SDs to the left
+lower_bound <- quantile(nc_births$Weight, 0.0015, na.rm = TRUE)
+
+# Any value more than 3 SDs to the right
+upper_bound <- quantile(nc_births$Weight, 0.9985, na.rm = TRUE)
+
+# Remove values more than 3 SDs away (on either side)
+nc_births_3sd_no_out <- nc_births |> 
+  filter(
+    Weight >= lower_bound,
+    Weight <= upper_bound
+  )
+
+nc_births_3sd_no_out
+### In other words, if the observation is less than the 0.15th percentile or more than the 99.85th percentile, it will be removed from the data set.
+```
+
+Notice I'm updating the original, entire data frame.
+
+"nc_births_3sd_no_out" isn't the most accurate name, since there may be outliers in other columns.
+
+### Boxplot after Outliers Removed (with 3SD rule)
+
+```{r}
+nc_births_3sd_no_out |>
+  ggplot(aes(x = Weight)) +
+  geom_boxplot()
+```
+
+Notice there are still outliers present! Boxplots use the 1.5(IQR) rule to determine outliers, not the 3SD rule.
+
+For distributions that are skewed or have many outliers, the 1.5(IQR) rule is more frequently used than the 3SD rule.
+
+In other words, the 1.5(IQR) rule for determining outliers is *more resistant*, but the 3SD rule is *less resistant*, allowing more extreme values to remain in the data set.
+
+**Main takeaways**: - Look for outliers
+
+-   Ask why are these outliers
+
+-   Should I remove them
+
+-   How best to remove them
+
+-   Transparency in reporting
+
+------------------------------------------------------------------------
+
+Final Note: The percentages we used above (0.0015 & 0.9985) are based on an approximation: "roughly 0.997 (99.7%) of observations fall within 3 standard deviations away from the mean."
+
+Technically, using 0.0015 and 0.9985 represent 2.97 standard deviations away from the mean, but we'll use these values and say "roughly 3" standard deviations.
