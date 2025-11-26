@@ -1,0 +1,372 @@
+---
+title: "AP Testing at South Carolina Schools in 2021"
+output: html_notebook
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+#Objectives: 1) Demonstrate part of the data science process (loading,
+graphically, analyzing data) 2) Demonstrate basic ggplot and dpylr
+commands 3) Demonstrate how to use round and as.data.frame in order to
+give CodeGrade acceptable answers 4) Discuss common CodeGrade issues
+
+#Load Packages
+
+```{r}
+suppressPackageStartupMessages(library(tidyverse)) #for ggplot and dplyr
+suppressPackageStartupMessages(library(Hmisc)) #for the describe command
+suppressPackageStartupMessages(library(psych)) #for the describe command
+```
+
+#About the Data
+
+This data shows the results after the 2021 AP Exams for South Carolina
+Schools. What is an "AP exam"?
+
+High school students can take Advanced Placement (AP) exams in a variety
+of subjects to earn college credit.
+
+Exams are given in May and scored in the summer by high school and
+college faculty in the given subject area.
+
+Exams are rated on a 5-point scale, where 3, 4, or 5 are passing scores.
+
+#Load Data
+
+```{r}
+AP2021 <- read_csv("./AP2021-Schools (clean).csv") #this is dependent on where you save the file!
+
+AP2021
+
+#From https://ed.sc.gov/data/test-scores/national-assessments/ap/
+#Accessed on 2022-01-28
+
+```
+
+#What I did to clean the original Excel file:
+
+1)  The third row is where the header is, so I deleted two rows.
+
+2)  Rather than NA, the file used --. I replaced these with NA.
+
+3)  The percentage column had the % symbol. I removed these and put
+    proportions instead.
+
+4)  I renamed the columns to be shorter and not to have spaces.
+
+5)  I saved as a CSV instead of an XLS.
+
+#Describe data numerically
+
+```{r}
+Hmisc::describe(AP2021)
+
+psych::describe(AP2021)
+```
+
+#Describe data graphically: Visualize variation
+
+```{r}
+ggplot(AP2021, aes(x = NumStudents)) +
+  geom_histogram(bins = 50) + 
+  xlab("Number of Students Taking AP exams at a Given SC School")
+
+ggplot(AP2021, aes(x = NumExams)) +
+  geom_histogram(bins = 50) + 
+  xlab("Number of AP Exams Administered at a Given SC School")
+
+ggplot(AP2021, aes(x = NumPass)) +
+  geom_histogram(bins = 50) + 
+  xlab("Number of AP Exams Passed at a Given School")
+
+ggplot(AP2021, aes(x = PerctPass)) +
+  geom_histogram(bins = 5)
+```
+
+#Boxplots (and Log-Transformation)
+
+```{r}
+
+ggplot(AP2021, aes(x = NumStudents)) +
+  geom_boxplot() + 
+  xlab("Number of Students Taking AP exams at a Given School")
+
+#using a natural logarithm to transform the skewed shape to a symmetric one
+ggplot(AP2021, aes(x = log(NumStudents))) + 
+  geom_boxplot() + 
+  xlab("Number of Students Taking AP exams at a Given School")
+```
+
+#Describe data graphically: Visualize covariation
+
+```{r}
+ggplot(AP2021, aes(x = NumStudents, y = PerctPass)) +
+  geom_point()
+
+cor(AP2021$NumStudents, AP2021$PerctPass) #NA
+
+bigschools <- AP2021%>%filter(NumStudents > 200)
+
+ggplot(bigschools, aes(x = NumStudents, y = PerctPass)) +
+  geom_point()
+
+cor(bigschools$NumStudents, bigschools$PerctPass) # r=0.194525
+
+
+#note error message: 133 rows removed containing missing values
+
+ggplot(AP2021, aes(x = NumStudents, y = PerctPass, color = District)) +
+  geom_point()
+
+ggplot(AP2021, aes(x = District)) +
+         geom_bar()
+  
+```
+
+#Arrange by Pass Rate...in three ways
+
+```{r}
+AP2021 %>%
+  arrange(PerctPass) #Ascending
+
+AP2021 %>%
+  arrange(desc(PerctPass)) #Descending
+
+#But where are the NAs?
+AP2021 %>%
+  arrange(PerctPass) %>%
+  tail(5)
+```
+
+```{r}
+AP2021 %>%
+  arrange(NumStudents)
+```
+
+```{r}
+AP2021 %>%
+  arrange(desc(PerctPass))
+```
+
+#MUTATE
+
+```{r}
+AP2021 %>% mutate(ExamRatio = NumExams / NumStudents)
+```
+
+```{r}
+AP2021
+```
+
+#CHANGING THE ORIGINAL DATA SET!
+
+```{r}
+AP2021 <- AP2021 %>% mutate(ExamRatio = NumExams / NumStudents)
+
+AP2021
+#AP2021.COPY (or some other name) may be safer
+```
+
+#How to remove a column
+
+```{r}
+select(AP2021, -ExamRatio) #select everything EXCEPT the new column "ExamRatio"
+
+
+#Other Options to Remove a Column:
+
+##By last column: select(AP2021, -last_col())
+##By index: select(AP2021, -1)
+##Remove several columns: select(AP2021, -c(SIDN, ExamRatio, HS))
+
+#Ideas from https://www.marsja.se/how-to-remove-a-column-in-r-using-dplyr-by-name-and-index/
+
+```
+
+#Note the removing the column didn't change the original dataset...
+
+```{r}
+AP2021
+```
+
+#Remove Column *and* Overwrite Dataset
+
+```{r}
+AP2021 <- select(AP2021, -ExamRatio)
+AP2021
+
+```
+
+#PRACTICE QUESTIONS 1) Find the ten districts with the highest pass
+rates. Ignore schools with NA pass rates.
+
+2)  Identify the top four schools in Georgetown or Horry districts with
+    the highest exam to student ratio. Exclude schools with 10 or fewer
+    test-takers.
+
+3)  Which districts have the most schools in them offering AP exams?
+    State the names of the top three districts.
+
+#1) Find the ten districts with the highest pass rates (ignore schools
+with NA pass rates)
+
+The following is a step-by-step approach to answering the question. The
+last chunk of code is what you would upload to CodeGrade.
+
+When trying to figure out coding questions, it is often helpful to break
+the question into smaller parts like the following; build your code
+gradually.
+
+```{r}
+
+#USE GROUP_BY AND SUMMARISE
+AP2021 %>% 
+  group_by(District) %>%
+  summarise(mean(PerctPass))
+```
+
+```{r}
+#USE FILTER
+AP2021 %>% 
+  filter(PerctPass>0) %>%
+  group_by(District) %>%
+  summarise(Average = mean(PerctPass))%>%
+  arrange(desc(Average)) 
+```
+
+```{r}
+#USE HEAD
+AP2021 %>% 
+  filter(PerctPass>0) %>%
+  group_by(District) %>%
+  summarise(Average = mean(PerctPass))%>%
+  arrange(desc(Average)) %>%
+  head(10)
+```
+
+```{r}
+#USE ROUND (for CodeGrade...and readability)
+AP2021 %>% 
+  filter(PerctPass>0) %>%
+  group_by(District) %>%
+  summarise(Average = round(mean(PerctPass),2))%>%
+  arrange(desc(Average)) %>%
+  head(10)
+```
+
+```{r}
+
+#USE AS.DATA.FRAME (for CodeGrade...and other applications like ML)*
+
+AP2021 %>% 
+  filter(PerctPass>0) %>%
+  group_by(District) %>%
+  summarise(Average = round(mean(PerctPass),2))%>%
+  arrange(desc(Average)) %>%
+  head(10) %>%
+  as.data.frame()
+
+#*Sometimes in ML tasks you will need to convert your results into a different structure (a NumPy array is common)
+```
+
+```{r}
+
+#WHAT YOUR ANSWER WILL LOOK LIKE IN CODEGRADE
+
+Q1 <- AP2021 %>% 
+  filter(PerctPass>0) %>%
+  group_by(District) %>%
+  summarise(Average = round(mean(PerctPass),2))%>%
+  arrange(desc(Average)) %>%
+  head(10) %>%
+  as.data.frame()
+
+#no print needed
+#beware of all the pipes
+```
+
+#Common Mistakes in CG 1) Forgetting a pipe 2) Typos, e.g., district vs.
+District 3) Not using round or not using it correctly 4) Not using
+as.data.frame or not using it correctly 5) Using the wrong order of
+dplyr functions 6) Not using dplyr functions at all! 7) Not storing your
+final answer in Q1, Q2, etc.
+
+#2) Identify the top four schools in Georgetown or Horry districts with
+the highest exam to student ratio. Exclude schools with 10 or fewer
+test-takers.
+
+Note: we have already created the ExamRatio variable above!
+
+```{r}
+AP2021 %>%
+  filter(District == "Georgetown" | District == "Horry")
+```
+
+```{r}
+AP2021 %>%
+  filter(District == "Georgetown" | District == "Horry") %>%
+  filter(NumStudents>10)
+```
+
+```{r}
+AP2021 %>%
+  filter(District == "Georgetown" | District == "Horry") %>%
+  filter(NumStudents>10) %>%
+  arrange(desc(ExamRatio))
+```
+
+```{r}
+AP2021 %>%
+  filter(District == "Georgetown" | District == "Horry") %>%
+  filter(NumStudents>10) %>%
+  mutate(ExamRatio = NumExams / NumStudents) %>%
+  select(HS, ExamRatio) %>%
+  arrange(desc(ExamRatio))
+```
+
+```{r}
+AP2021 %>%
+  filter(District == "Georgetown" | District == "Horry") %>%
+  filter(NumStudents>10) %>%
+  mutate(ExamRatio = NumExams / NumStudents) %>%
+  select(HS, ExamRatio) %>%
+  arrange(desc(ExamRatio)) %>%
+  head(4) %>%
+  as.data.frame()
+```
+
+```{r}
+Q2 <- AP2021 %>%
+  filter(District == "Georgetown" | District == "Horry") %>%
+  filter(NumStudents>10) %>%
+  mutate(ExamRatio = NumExams / NumStudents) %>%
+  select(HS, ExamRatio) %>%
+  arrange(desc(ExamRatio)) %>%
+  head(4) %>%
+  as.data.frame()
+```
+
+#3) Which districts have the most schools in them offering AP exams?
+State the names of the top three districts.
+
+```{r}
+AP2021 %>%
+  #filter(NumStudents>10) %>% #we want to count all schools even if only one test-taker was there
+  group_by(District) %>%
+  summarise(n = n()) %>%
+  arrange(desc(n)) %>%
+  head(3) %>%
+  select(District) %>%
+  as.data.frame()
+```
+
+```{r}
+Q3 <- AP2021 %>%
+  group_by(District) %>%
+  summarise(n = n()) %>%
+  arrange(desc(n)) %>%
+  head(3) %>%
+  select(District) %>%
+  as.data.frame()
+```
